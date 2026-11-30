@@ -59,6 +59,17 @@ tests/
   reschedule + changing services. `get_quote` returns a `quote_id`; booking recomputes price.
 - Tool rejections are `tool_result` with `is_error: true` and an actionable message; real bugs
   are logged and end the turn with a fallback.
+- Registry: plain dict `name → (schema, fn, has_side_effects)`. Per-tool validation.
+  `invalid_input` = malformed args; `rejected` = well-formed but a business rule (decided in
+  code, never by the model) says no; `bug` = our exception.
+- Vehicles: tools take only `vehicle_id`, checked against `ctx.customer_id` (no IDOR).
+  Cars not on file go through `add_vehicle(year, make, model)` (idempotent per customer;
+  all three fields required). Customer's vehicles are listed in the system prompt.
+- Quotes: out-of-stock parts still quote, flagged `needs_order` + `lead_days` (even when the
+  part isn't billed, e.g. F-150 oil filter). No fitting part → quote labor only,
+  `total_known: false`, `next_step` tells the agent to escalate for a parts price.
+  `create_booking` rejects a quote with an unknown total. Tools return `next_step` so the
+  model phrases, code decides.
 - Idempotency: request-level (`client_message_id`) + tool-level (idempotency key on side-effect
   tools; stored result returned on repeat). Effectively-once, not exactly-once.
 - API: async turns (`202 {turn_id}`), client polls `GET /turns/{id}`. Stuck `running` turns
