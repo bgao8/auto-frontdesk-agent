@@ -1,7 +1,14 @@
 import sqlite3
 
+from frontdesk.tools.common import (
+    find_fitting_parts,
+    load_vehicle,
+    reject_extra_args,
+    require_vehicle_id,
+    vehicle_desc,
+)
 from frontdesk.tools.context import ToolContext
-from frontdesk.tools.errors import ToolInputError, ToolRejected
+from frontdesk.tools.errors import ToolInputError
 
 PART_TYPES = ["oil_filter", "battery", "brake_pads_front", "brake_pads_rear"]
 
@@ -41,53 +48,21 @@ CHECK_PARTS = {
 
 def check_parts(conn: sqlite3.Connection, ctx: ToolContext, args: dict) -> dict:
     # 1. Validate the arguments the model sent.
-    extra = set(args) - {"vehicle_id", "part_type"}
-    if extra:
-        raise ToolInputError(f"Unknown argument(s): {sorted(extra)}. Allowed: vehicle_id, part_type.")
-
-    vehicle_id = args.get("vehicle_id")
-    # bool is a subclass of int in Python, so True would otherwise pass as 1.
-    if not isinstance(vehicle_id, int) or isinstance(vehicle_id, bool):
-        raise ToolInputError("'vehicle_id' is required and must be an integer.")
-
+    reject_extra_args(args, {"vehicle_id", "part_type"})
+    vehicle_id = require_vehicle_id(args)
     part_type = args.get("part_type")
     if part_type not in PART_TYPES:
         raise ToolInputError(f"'part_type' must be one of: {', '.join(PART_TYPES)}.")
 
-    # 2. Load the vehicle, but only if it belongs to the customer we're talking to.
-    #    customer_id comes from ctx (our code), never from args (the model).
-    vehicle = conn.execute(
-        "SELECT year, make, model FROM vehicles WHERE id = ? AND customer_id = ?",
-        (vehicle_id, ctx.customer_id),
-    ).fetchone()
-    if vehicle is None:
-        # Same message whether the id doesn't exist or belongs to someone else,
-        # so the model can't probe other customers' vehicles.
-        raise ToolRejected(
-            f"No vehicle with id {vehicle_id} on file for this customer. "
-            "Use an id from the customer's vehicle list, or add_vehicle for a new car."
-        )
+    # 2. Load the vehicle (ownership-checked against ctx.customer_id).
+    vehicle = load_vehicle(conn, ctx, vehicle_id)
 
     # 3. Find parts of this type that fit this vehicle.
-    rows = conn.execute(
-        """
-        SELECT p.sku, p.name, p.price_cents, p.qty_on_hand, p.order_lead_days
-        FROM parts p
-        JOIN part_fitments f ON f.part_id = p.id
-        WHERE p.shop_id = ?
-          AND p.part_type = ?
-          AND f.make = ? COLLATE NOCASE
-          AND f.model = ? COLLATE NOCASE
-          AND ? BETWEEN f.year_from AND f.year_to
-        ORDER BY p.price_cents
-        """,
-        (ctx.shop_id, part_type, vehicle["make"], vehicle["model"], vehicle["year"]),
-    ).fetchall()
+    rows = find_fitting_parts(conn, ctx.shop_id, vehicle, part_type)
 
     # 4. Build the result. No match is a valid answer, not an error.
-    vehicle_desc = f"{vehicle['year']} {vehicle['make']} {vehicle['model']}"
     result = {
-        "vehicle": vehicle_desc,
+        "vehicle": vehicle_desc(vehicle),
         "part_type": part_type,
         "parts": [
             {
@@ -104,7 +79,7 @@ def check_parts(conn: sqlite3.Connection, ctx: ToolContext, args: dict) -> dict:
     }
     if not rows:
         result["note"] = (
-            f"No {part_type} in our catalog fits a {vehicle_desc}. "
+            f"No {part_type} in our catalog fits a {vehicle_desc(vehicle)}. "
             "Don't guess a price; offer to have the owner check with a supplier."
         )
     return result
