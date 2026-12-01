@@ -4,6 +4,7 @@ import pytest
 
 from frontdesk import clock
 from frontdesk.db import connection, seed
+from frontdesk.tools import registry
 from frontdesk.tools.check_parts import CHECK_PARTS, PART_TYPES, check_parts
 from frontdesk.tools.context import ToolContext
 from frontdesk.tools.errors import ToolInputError, ToolRejected
@@ -159,3 +160,100 @@ def test_quote_invalid_service_codes(conn, codes):
     ctx, vid = ctx_for(conn, "Tom Reilly")
     with pytest.raises(ToolInputError):
         get_quote(conn, ctx, {"vehicle_id": vid, "service_codes": codes})
+
+
+# --------------------------------------------------------------- registry
+
+
+@pytest.fixture
+def turn_ctx(conn):
+    """A ToolContext for Tom with a real turn, so tool calls get logged."""
+    ctx, _ = ctx_for(conn, "Tom Reilly")
+    conv = conn.execute(
+        "INSERT INTO conversations (shop_id, customer_id, created_at) VALUES (?, ?, ?)",
+        (ctx.shop_id, ctx.customer_id, FROZEN_NOW),
+    ).lastrowid
+    turn = conn.execute(
+        "INSERT INTO turns (conversation_id, client_message_id, status, created_at) VALUES (?, 'm1', 'running', ?)",
+        (conv, FROZEN_NOW),
+    ).lastrowid
+    return ToolContext(shop_id=ctx.shop_id, customer_id=ctx.customer_id, turn_id=turn)
+
+
+@pytest.fixture
+def crashing_tool(monkeypatch):
+    def boom(conn, ctx, args):
+        raise ZeroDivisionError("secret internals")
+    monkeypatch.setitem(registry.TOOLS, "boom", registry.Tool({"name": "boom"}, boom, side_effects=False))
+
+
+def logged_calls(conn):
+    return conn.execute("SELECT * FROM tool_calls ORDER BY id").fetchall()
+
+
+def test_tool_schemas_lists_every_tool():
+    names = [s["name"] for s in registry.tool_schemas()]
+    assert names == list(registry.TOOLS)
+    for name, tool in registry.TOOLS.items():
+        assert tool.schema["name"] == name
+
+
+def test_execute_success_returns_json(conn):
+    ctx, vid = ctx_for(conn, "Tom Reilly")
+    out = registry.execute(conn, ctx, "check_parts", {"vehicle_id": vid, "part_type": "battery"}, "tu_1", 1)
+    assert out.is_error is False and out.error_kind is None
+    assert json.loads(out.content)["parts"][0]["sku"] == "BAT-H7"
+
+
+@pytest.mark.parametrize("name, args, kind", [
+    ("check_parts", {"part_type": "battery"}, "invalid_input"),        # tool raised ToolInputError
+    ("check_parts", {"vehicle_id": 1, "part_type": "battery"}, "rejected"),  # Maria's car, Tom asking
+    ("no_such_tool", {}, "invalid_input"),                             # model invented a tool
+])
+def test_execute_error_kinds(conn, name, args, kind):
+    ctx, _ = ctx_for(conn, "Tom Reilly")
+    out = registry.execute(conn, ctx, name, args, "tu_1", 1)
+    assert out.is_error is True
+    assert out.error_kind == kind
+    assert out.content  # an actionable message for the model
+
+
+def test_execute_bug_hides_internals_from_model(conn, crashing_tool, caplog):
+    ctx, _ = ctx_for(conn, "Tom Reilly")
+    out = registry.execute(conn, ctx, "boom", {}, "tu_1", 1)
+    assert (out.is_error, out.error_kind) == (True, "bug")
+    assert "secret internals" not in out.content          # the model never sees it
+    assert "secret internals" in caplog.text               # but the log does, with the traceback
+    assert "Traceback" in caplog.text
+
+
+def test_execute_without_turn_logs_nothing(conn):
+    ctx, vid = ctx_for(conn, "Tom Reilly")   # turn_id is None
+    registry.execute(conn, ctx, "check_parts", {"vehicle_id": vid, "part_type": "battery"}, "tu_1", 1)
+    assert logged_calls(conn) == []
+
+
+def test_execute_logs_success(conn, turn_ctx):
+    _, vid = ctx_for(conn, "Tom Reilly")
+    args = {"vehicle_id": vid, "part_type": "battery"}
+    out = registry.execute(conn, turn_ctx, "check_parts", args, "tu_1", 2)
+    [row] = logged_calls(conn)
+    assert (row["turn_id"], row["step"], row["tool_use_id"], row["name"]) == (turn_ctx.turn_id, 2, "tu_1", "check_parts")
+    assert json.loads(row["input_json"]) == args
+    assert row["output_json"] == out.content
+    assert (row["status"], row["is_error"], row["error_kind"]) == ("succeeded", 0, None)
+    assert row["latency_ms"] is not None and row["finished_at"] is not None
+
+
+@pytest.mark.parametrize("name, args, kind", [
+    ("check_parts", {"part_type": "battery"}, "invalid_input"),
+    ("check_parts", {"vehicle_id": 1, "part_type": "battery"}, "rejected"),
+    ("no_such_tool", {}, "invalid_input"),
+    ("boom", {}, "bug"),
+])
+def test_execute_logs_failures(conn, turn_ctx, crashing_tool, name, args, kind):
+    registry.execute(conn, turn_ctx, name, args, "tu_1", 1)
+    [row] = logged_calls(conn)
+    assert row["name"] == name
+    assert (row["status"], row["is_error"], row["error_kind"]) == ("failed", 1, kind)
+    assert row["finished_at"] is not None
