@@ -38,7 +38,7 @@ SERVICES = [
     ("brake_pads_rear", "Brake pads, rear axle", 200, 120, "brake_pads_rear", True, ["lift"]),
     ("tire_rotation", "Tire rotation", 40, 30, None, False, ["lift"]),
     ("wheel_alignment", "Wheel alignment", 120, 60, None, False, ["alignment_rack"]),
-    ("diagnostic", "Diagnostic (check engine light)", 110, 60, None, False, ["lift"]),
+    ("diagnostic", "Diagnostic", 110, 60, None, False, ["lift"]),
     ("battery_replacement", "Battery replacement", 60, 30, "battery", True, []),
     ("state_inspection", "State inspection", 50, 45, None, False, ["lift"]),
 ]
@@ -47,7 +47,7 @@ DESCRIPTIONS = {
     "oil_change": "Oil and filter change. Filter included in the price.",
     "brake_pads_front": "Replace front brake pads. Labor price; pads billed separately.",
     "brake_pads_rear": "Replace rear brake pads. Labor price; pads billed separately.",
-    "diagnostic": "Read codes and diagnose a check engine light. Repairs quoted separately.",
+    "diagnostic": "Inspect and diagnose a problem: warning lights, noises, leaks, drivability. Repairs quoted separately.",
     "battery_replacement": "Test and replace battery. Labor price; battery billed separately.",
     "state_inspection": "NY state safety/emissions inspection. Pass or fail is determined by the inspection.",
 }

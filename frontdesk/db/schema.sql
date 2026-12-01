@@ -119,7 +119,8 @@ CREATE TABLE quotes (
     customer_id  INTEGER NOT NULL REFERENCES customers(id),
     vehicle_id   INTEGER REFERENCES vehicles(id),
     vehicle_desc TEXT    NOT NULL,                -- e.g. '2020 Toyota Camry' (vehicle may not be on file)
-    total_cents  INTEGER NOT NULL CHECK (total_cents >= 0),
+    total_cents  INTEGER NOT NULL CHECK (total_cents >= 0),  -- sum of the prices we know
+    total_known  INTEGER NOT NULL DEFAULT 1 CHECK (total_known IN (0, 1)),  -- 0 = a billed part isn't in our catalog; can't be booked
     created_at   TEXT    NOT NULL,
     expires_at   TEXT    NOT NULL
 );
