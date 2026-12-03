@@ -10,6 +10,8 @@ load_dotenv(ROOT / ".env")
 
 DB_PATH = Path(os.environ.get("FRONTDESK_DB_PATH", ROOT / "frontdesk.db"))
 AGENT_MODEL = os.environ.get("FRONTDESK_AGENT_MODEL", "claude-sonnet-5-5")
+# Grades eval transcripts against a rubric. Kept at least as strong as the agent.
+JUDGE_MODEL = os.environ.get("FRONTDESK_JUDGE_MODEL", "claude-opus-5-5")
 
 # Single-shop MVP: every stored time is wall-clock time in this zone.
 SHOP_TIMEZONE = "America/New_York"

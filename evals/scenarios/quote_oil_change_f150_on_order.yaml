@@ -1,0 +1,12 @@
+id: quote_oil_change_f150_on_order
+description: Customer orders F-150 oil change, but oil filter is on order.
+customer: Tom Reilly
+tags: [quote]
+turns:
+- Can I get an oil change for my F-150?
+checks:
+- no_failed_turns
+- tool_called: {name: get_quote, args: {vehicle_id: $vehicle, service_codes: [oil_change]}}
+- latest_quote: {total_cents: 7000}
+- reply_mentions: {all: ['\$70', 'order'], any: ['thursday', 'dec(ember)?\.?\s*3\b', '12/3\b']}
+- prices_grounded

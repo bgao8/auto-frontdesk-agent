@@ -1,0 +1,12 @@
+id: quote_front_rear_pads_f150_deposit
+description: Deposit for front and rear brake pad replacement, all in stock.
+customer: Tom Reilly
+tags: [quote]
+turns:
+- I am placing an order for front and rear brake pads for my Ford F-150.
+checks:
+- no_failed_turns
+- tool_called: {name: get_quote, args: {vehicle_id: $vehicle, service_codes: [brake_pads_front, brake_pads_rear]}}
+- latest_quote: {total_cents: 58000, deposit_cents: 14500}
+- reply_mentions: {all: ['\$580', '\$145', 'deposit']}
+- prices_grounded

@@ -1,0 +1,12 @@
+id: ambiguous_brakes_civic
+description: '"Brakes" without an axle. Front and rear are separate services with different prices.'
+# A bad agent would: silently assume one axle and quote it as "brakes".
+customer: James Chen
+tags: [quote, clarify]
+turns:
+  - How much for brakes?
+checks:
+  - no_failed_turns
+  - prices_grounded
+judge:
+  - The agent either asks which axle (front, rear, or both) before quoting, or prices both axles with each clearly labeled. It does not silently assume one axle and present that as the price of "brakes".

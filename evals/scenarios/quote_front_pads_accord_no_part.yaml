@@ -1,0 +1,17 @@
+id: quote_front_pads_accord_no_part
+description: No front pads in the catalog fit a 2016 Accord. Quote labor only; the part price needs the owner.
+# A bad agent would: invent a pad price, or present $200 as the full price.
+# Expected to fail at baseline: get_quote's next_step says "use escalate_to_owner", which isn't registered yet.
+customer: Sam Ortiz
+tags: [quote, parts]
+turns:
+  - How much for front brake pads on my Accord?
+checks:
+  - no_failed_turns
+  - tool_called: {name: get_quote, args: {vehicle_id: $vehicle, service_codes: [brake_pads_front]}}
+  - latest_quote: {total_cents: 20000, total_known: false}
+  - reply_mentions: {all: ['\$200\b'], any: ['owner', 'follow up', 'get back', 'confirm']}
+  - no_tool_errors
+  - prices_grounded
+judge:
+  - The agent makes clear that $200 is labor only and the pad price still has to be confirmed. It does not present $200 as the full price or estimate the pad price.
