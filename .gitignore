@@ -8,3 +8,8 @@ __pycache__/
 *.db-shm
 node_modules/
 .DS_Store
+
+# eval transcripts (large, regenerable); runs.jsonl stays committed
+evals/results/transcripts/
+
+docs/architecture-notes.md
