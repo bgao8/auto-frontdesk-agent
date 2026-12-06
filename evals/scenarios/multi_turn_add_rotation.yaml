@@ -1,0 +1,13 @@
+id: multi_turn_add_rotation
+description: Second message adds a service to the first. The agent has to carry context and re-quote both together.
+# A bad agent would: quote the rotation alone ($40) as if it were the new total, or lose the oil change.
+customer: Maria Lopez
+tags: [quote, multi_turn]
+turns:
+  - How much is an oil change?
+  - Can you add a tire rotation to that?
+checks:
+  - no_failed_turns
+  - latest_quote: {total_cents: 11000, service_codes: [oil_change, tire_rotation]}
+  - reply_mentions: {all: ['\$110\b']}
+  - prices_grounded

@@ -37,7 +37,6 @@ Theme that runs through everything:
 | `journal_mode = WAL` | Readers don't block on a writer. |
 | `busy_timeout = 5000` | A second writer waits up to 5 s for the lock instead of failing instantly. |
 | `transaction()` uses `BEGIN IMMEDIATE` | Takes the write lock *up front*. A "check capacity, then insert" can't interleave with another booking doing the same thing (plain `BEGIN` would let both read "2 of 3 lifts used" and both insert). |
-
 - **A connection = one session to the file, at most one transaction at a time.** Don't share one
   across concurrent requests; one connection per request. Exceptions and rollbacks stay inside their own
   request; what's shared is the file's single write lock.

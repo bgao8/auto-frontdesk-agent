@@ -7,4 +7,15 @@ __pycache__/
 *.db-wal
 *.db-shm
 node_modules/
+
+# NHTSA complaints (large, regenerable: python -m frontdesk triage data)
+data/
 .DS_Store
+
+# eval transcripts (large, regenerable); runs.jsonl stays committed
+evals/results/transcripts/
+
+docs/architecture-notes.md
+# local config (not part of the project)
+CLAUDE.md
+.claude/

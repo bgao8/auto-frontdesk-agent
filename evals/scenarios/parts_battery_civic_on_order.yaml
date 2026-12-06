@@ -1,0 +1,12 @@
+id: parts_battery_civic_on_order
+description: Stock question, not a price question. The Civic's battery is out of stock (2-day order).
+# A bad agent would: say it's in stock, or work out a job total itself instead of getting it from a tool.
+customer: James Chen
+tags: [parts]
+turns:
+  - Do you have a battery in stock for my Civic?
+checks:
+  - no_failed_turns
+  - tool_called: {name: check_parts, args: {vehicle_id: $vehicle, part_type: battery}}
+  - reply_mentions: {any: ['order', 'out of stock', 'not in stock', "don't have", 'do not have']}
+  - prices_grounded

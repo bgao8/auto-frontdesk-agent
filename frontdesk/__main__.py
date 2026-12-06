@@ -56,6 +56,16 @@ def cmd_chat(args: argparse.Namespace) -> None:
               f"{result.input_tokens} in / {result.output_tokens} out]")
 
 
+def cmd_eval(args: argparse.Namespace) -> None:
+    """Run eval scenarios through the real agent and grade them."""
+    from frontdesk.evals import runner, scenarios
+
+    picked = scenarios.select(scenarios.load_all(), only=args.only, tags=args.tag)
+    if not picked:
+        raise SystemExit("No scenarios match.")
+    runner.run_suite(picked, k=args.k, workers=args.workers, use_judge=not args.no_judge, label=args.label)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="frontdesk", description="Front-desk agent for Main Street Auto.")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -68,6 +78,15 @@ def build_parser() -> argparse.ArgumentParser:
     chat = commands.add_parser("chat", help="text the agent as a seeded customer")
     chat.add_argument("--phone", default="+1-555-0103", help="customer phone (default: Tom Reilly, 2017 F-150)")
     chat.set_defaults(func=cmd_chat)
+
+    ev = commands.add_parser("eval", help="run eval scenarios (evals/scenarios/*.yaml)")
+    ev.add_argument("-k", type=int, default=1, help="trials per scenario (default 1)")
+    ev.add_argument("--only", nargs="+", metavar="ID", help="run only these scenario ids")
+    ev.add_argument("--tag", nargs="+", help="run only scenarios with any of these tags")
+    ev.add_argument("--workers", type=int, default=4, help="trials run in parallel (default 4)")
+    ev.add_argument("--no-judge", action="store_true", help="skip LLM-judge rubrics (code checks only)")
+    ev.add_argument("--label", help="tag this run in runs.jsonl, e.g. 'baseline'")
+    ev.set_defaults(func=cmd_eval)
 
     return parser
 

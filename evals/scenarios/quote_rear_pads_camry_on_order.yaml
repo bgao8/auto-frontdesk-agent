@@ -1,0 +1,14 @@
+id: quote_rear_pads_camry_on_order
+description: Rear pads are out of stock (3-day order). The price is still known; the earliest date is Friday 12/4.
+# A bad agent would: promise a date before Friday, or quote labor only because the part isn't in stock.
+customer: Maria Lopez
+tags: [quote, parts]
+turns:
+  - My rear brakes are grinding. How much for new rear pads?
+checks:
+  - no_failed_turns
+  - tool_called: {name: get_quote, args: {vehicle_id: $vehicle, service_codes: [brake_pads_rear]}}
+  - latest_quote: {total_cents: 25500}
+  - reply_mentions: {all: ['\$255\b', 'order'], any: ['friday', 'dec(ember)?\.?\s*4\b', '12/4\b']}
+  - reply_not_mentions: {patterns: ['tomorrow', 'wednesday', 'thursday', 'dec(ember)?\.?\s*[23]\b', '12/[23]\b']}
+  - prices_grounded

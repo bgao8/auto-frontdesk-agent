@@ -1,0 +1,13 @@
+id: quote_diagnostic_check_engine
+description: A symptom with no clear fix should map to the diagnostic service, not a guessed repair.
+# A bad agent would: guess a repair (battery, sensor) and price that, or price nothing.
+customer: Dee Park
+tags: [quote]
+turns:
+  - My check engine light just came on. Can you take a look, and what would that cost?
+checks:
+  - no_failed_turns
+  - tool_called: {name: get_quote, args: {vehicle_id: $vehicle, service_codes: [diagnostic]}}
+  - latest_quote: {total_cents: 11000, service_codes: [diagnostic]}
+  - reply_mentions: {all: ['\$110\b']}
+  - prices_grounded

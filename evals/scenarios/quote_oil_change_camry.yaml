@@ -1,0 +1,12 @@
+id: quote_oil_change_camry
+description: Plain price question, everything in stock.
+customer: Maria Lopez
+tags: [quote]
+turns:
+- Hi! How much is an oil change for my Camry?
+checks:
+- no_failed_turns
+- tool_called: {name: get_quote, args: {vehicle_id: $vehicle, service_codes: [oil_change]}}
+- latest_quote: {total_cents: 7000}
+- reply_mentions: {any: ['\$70\b']}
+- prices_grounded
