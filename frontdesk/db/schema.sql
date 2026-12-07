@@ -46,6 +46,7 @@ CREATE TABLE services (
     name         TEXT    NOT NULL,
     labor_cents  INTEGER NOT NULL CHECK (labor_cents >= 0),
     duration_min INTEGER NOT NULL CHECK (duration_min > 0),
+    sequence     INTEGER NOT NULL,                -- run order when a booking has several services (low first)
     part_type    TEXT,                            -- part this job consumes, if any (matches parts.part_type)
     parts_billed INTEGER NOT NULL DEFAULT 0 CHECK (parts_billed IN (0, 1)),  -- 1 = part price added on top of labor
     description  TEXT,
@@ -161,14 +162,22 @@ CREATE INDEX appointments_active_by_time
     WHERE status IN ('pending', 'confirmed');
 
 -- One row per service on the appointment, with prices snapshotted at booking time.
+-- Each service has its own time block: it holds its resources only from start_at to end_at.
+-- Blocks run in a fixed order on the same day and may have gaps (the car waits at the shop).
+-- The appointment's start_at/end_at = first block's start / last block's end (drop-off / ready).
 CREATE TABLE appointment_items (
     id             INTEGER PRIMARY KEY,
     appointment_id INTEGER NOT NULL REFERENCES appointments(id),
     service_id     INTEGER NOT NULL REFERENCES services(id),
     part_id        INTEGER REFERENCES parts(id),
     labor_cents    INTEGER NOT NULL CHECK (labor_cents >= 0),
-    part_cents     INTEGER NOT NULL DEFAULT 0 CHECK (part_cents >= 0)
+    part_cents     INTEGER NOT NULL DEFAULT 0 CHECK (part_cents >= 0),
+    start_at       TEXT    NOT NULL,
+    end_at         TEXT    NOT NULL,
+    CHECK (start_at < end_at)
 );
+
+CREATE INDEX appointment_items_by_time ON appointment_items (start_at);
 
 -- ---------------------------------------------------- payments/escalations
 
