@@ -8,7 +8,11 @@ Pipeline (decisions in docs/design-decisions.md, "Symptom classifier"):
   5. Drop junk text ("See attached document", < MIN_WORDS words).
   6. Split by date received: train 2020-2023, val 2024, test 2025-2026.
      Single-system complaints → train/val/test. Multi-system ones → test_multi only.
-  7. Dedupe exact texts: conflicting labels are dropped; texts already in an earlier split are
+  7. Tag who wrote it (CMPL_TYPE): "owner" = filed online by the owner (IVOQ); "staff" = NHTSA
+     staff writing up a hotline call or letter ("The contact owns a ..."). Staff texts often
+     contain NHTSA's own category names and dealer diagnoses, so only owner-written complaints
+     are used for training (see baselines.py); val/test keep both and report them separately.
+  8. Dedupe exact texts: conflicting labels are dropped; texts already in an earlier split are
      removed from later ones, so the model is never tested on a complaint it trained on.
 
 Only the columns the classifier needs are kept: no names, cities, VINs, or dealer details.
@@ -38,7 +42,9 @@ MIN_WORDS = 5
 JUNK = re.compile(r"\W*see (the )?attached( \w+){0,4}\W*", re.I)  # whole text is just "see attached ..."
 
 # 0-based column positions in the tab-delimited file (see the NHTSA field spec, CMPL.txt)
-ODINO, MAKE, MODEL, YEAR, COMPDESC, LDATE, CDESCR, PROD_TYPE = 1, 3, 4, 5, 11, 16, 19, 45
+ODINO, MAKE, MODEL, YEAR, COMPDESC, LDATE, CDESCR, CMPL_TYPE, PROD_TYPE = 1, 3, 4, 5, 11, 16, 19, 20, 45
+OWNER_TYPES = {"IVOQ"}  # complaint filed online by the owner; everything else is staff-written
+FIELDS = ["odino", "received", "make", "model", "year", "source", "label", "text"]
 
 
 @dataclass
@@ -49,6 +55,7 @@ class Complaint:
     model: str
     year: str
     prod_type: str
+    source: str  # "owner" or "staff"
     text: str
     components: set[str] = field(default_factory=set)
 
@@ -81,7 +88,8 @@ def read_complaints(lines) -> dict[str, Complaint]:
             d = f[LDATE]
             c = complaints[f[ODINO]] = Complaint(
                 odino=f[ODINO], received=f"{d[:4]}-{d[4:6]}-{d[6:8]}", make=f[MAKE], model=f[MODEL],
-                year=f[YEAR], prod_type=f[PROD_TYPE].strip(), text=clean_text(f[CDESCR]),
+                year=f[YEAR], prod_type=f[PROD_TYPE].strip(),
+                source="owner" if f[CMPL_TYPE].strip() in OWNER_TYPES else "staff", text=clean_text(f[CDESCR]),
             )
         c.components.add(f[COMPDESC])
     return complaints
@@ -120,7 +128,7 @@ def build(complaints: dict[str, Complaint]) -> tuple[dict[str, list[dict]], Coun
             dropped["received outside 2020-2026"] += 1
             continue
         row = {"odino": c.odino, "received": c.received, "make": c.make, "model": c.model,
-               "year": c.year, "label": "|".join(sorted(systems)), "text": c.text}
+               "year": c.year, "source": c.source, "label": "|".join(sorted(systems)), "text": c.text}
         if len(systems) == 1:
             splits[split].append(row)
         elif split == "test":
@@ -164,7 +172,7 @@ def write(splits: dict[str, list[dict]], out_dir: Path = OUT_DIR) -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
     for name, rows in splits.items():
         with open(out_dir / f"{name}.csv", "w", newline="", encoding="utf-8") as fh:
-            w = csv.DictWriter(fh, fieldnames=["odino", "received", "make", "model", "year", "label", "text"])
+            w = csv.DictWriter(fh, fieldnames=FIELDS)
             w.writeheader()
             w.writerows(rows)
 
@@ -180,6 +188,9 @@ def summarize(splits: dict[str, list[dict]], dropped: Counter) -> str:
     for system in sorted(set().union(*counts.values()), key=lambda s: -counts["train"][s]):
         out.write(f"{system:16}" + "".join(f"{counts[n][system]:>12}" for n in SPLITS) + "\n")
     out.write(f"{'TOTAL':16}" + "".join(f"{len(splits[n]):>12}" for n in names) + "\n")
+    for source in ("owner", "staff"):
+        out.write(f"{'  ' + source + '-written':16}"
+                  + "".join(f"{sum(r['source'] == source for r in splits[n]):>12}" for n in names) + "\n")
     return out.getvalue()
 
 
