@@ -4,9 +4,10 @@ from frontdesk.triage.labels import systems_for
 TEXT = "my brakes grind loudly every time I stop at a light"
 
 
-def row(odino, comp, text=TEXT, date="20220115", prod="V"):
+def row(odino, comp, text=TEXT, date="20220115", prod="V", cmpl_type="IVOQ"):
     f = [""] * 51
-    f[1], f[3], f[4], f[5], f[11], f[16], f[19], f[45] = odino, "HONDA", "CIVIC", "2018", comp, date, text, prod
+    f[1], f[3], f[4], f[5], f[11], f[16], f[19], f[20], f[45] = (
+        odino, "HONDA", "CIVIC", "2018", comp, date, text, cmpl_type, prod)
     return "\t".join(f) + "\n"
 
 
@@ -74,3 +75,12 @@ def test_dedupe_within_and_across_splits():
     assert [r["odino"] for r in splits["train"]] == ["1"]
     assert splits["test"] == []
     assert dropped["duplicate text, conflicting labels"] == 2
+
+
+def test_source_owner_online_vs_staff_hotline():
+    splits, _ = splits_for(
+        row("1", "STEERING", "the steering wheel shakes at highway speed", cmpl_type="IVOQ"),
+        row("2", "STEERING", "The contact owns a 2018 Honda Civic. The contact stated the steering failed.",
+            cmpl_type="EVOQ"),
+    )
+    assert {r["odino"]: r["source"] for r in splits["train"]} == {"1": "owner", "2": "staff"}
