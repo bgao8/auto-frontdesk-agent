@@ -1,4 +1,4 @@
-# Front Desk
+# Front Desk Agent
 An AI front desk manager for a small auto repair shop that answers customer texts, triages symptoms with a trained classifier, quotes real prices, checks parts, and books jobs into a schedule it can't overbook.
 
 ## The Problem
