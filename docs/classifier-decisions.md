@@ -157,7 +157,38 @@ Code: `frontdesk/triage/data.py`.
 | Decision | Why |
 |---|---|
 | Text is stored **as written** (whitespace normalized); each model lowercases itself | The LLM baseline and the chat-style rewrite get readable text, not ALL CAPS lowercased. |
-| Only needed columns are kept: complaint ID, date received, make, model, year, label, text | **Privacy:** names, cities, VINs, and dealer details from the raw file never reach the processed data. Complaint text itself may still contain personal details; noted as a limitation. |
+| Only needed columns are kept: complaint ID, date received, make, model, year, source (owner/staff), label, text | **Privacy:** names, cities, VINs, and dealer details from the raw file never reach the processed data. Complaint text itself may still contain personal details; noted as a limitation. |
+
+### Owner-written vs staff-written complaints (decided: train on owner-written only)
+
+NHTSA's complaint-type field (`CMPL_TYPE`) says who wrote the text: **IVOQ** = the owner, online;
+everything else (mostly **EVOQ**, the hotline) = NHTSA staff writing up the call in a template:
+"The contact owns a 2015 Kia Rio. The contact received notification of NHTSA Campaign Number:
+23V652000 **(Service Brakes, Hydraulic)**…". Every processed row is tagged `source = owner | staff`.
+
+| Finding | Number |
+|---|---|
+| Staff-written share | 26% of train, 31% of val, 26% of test |
+| NHTSA category names appear almost only in staff text | "service brakes" 5.0% of staff texts vs 0.0% of owner; "fuel system" 7.4% vs 0.3%; "power train" 4.1% vs 0.4% |
+| Staff text often includes the dealer's diagnosis | e.g. "the cam phasers were fractured"; a customer wouldn't know this yet |
+| Model trained on everything scores much higher on staff text | val accuracy 0.931 staff vs 0.846 owner: the overall number was inflated |
+
+| Decision | Why |
+|---|---|
+| **Train on owner-written complaints only** (113,538 of 152,502) | Chat customers write like owners, not like NHTSA staff. The model should learn customer language, not read the label off the text. |
+| Keep staff-written complaints in **val/test**, report them **separately** | The headline number is **owner-written** (the closest proxy for chat); models are chosen on owner-written val macro-F1. |
+| Detect by the `CMPL_TYPE` field, not by matching "The contact owns" | The field is NHTSA's own record and also catches variants the text pattern misses ("TL* The contact…", "The contact's wife…", ~11k more). |
+
+**Result (val 2024, TF-IDF + LR, C=2, balanced):**
+
+| Trained on | Owner-written val (acc / macro-F1) | Staff-written val |
+|---|---|---|
+| All complaints (152k) | 0.846 / 0.842 | 0.931 / 0.899 |
+| **Owner-written only (114k)** | **0.846 / 0.842** | 0.882 / 0.829 |
+
+Dropping a quarter of the training data cost **nothing** on owner-written text. The staff-written
+complaints only helped the model score staff-written complaints: they taught it NHTSA's phrasing,
+which customers don't use.
 
 ---
 
@@ -286,7 +317,9 @@ fuel pump, engine, and airbag sensor):
 
 1. **Primary metric:** macro-F1 (lean: every system counts equally) vs accuracy. Report both,
    plus "any match" on `test_multi` and service-level accuracy.
-2. **Class imbalance** (engine has 8× tires_wheels): class weights (lean) vs none, or show both.
+2. ~~**Class imbalance**~~ **Decided: `class_weight="balanced"`.** On val it changed accuracy and
+   macro-F1 by at most 0.003 (the smallest system still has ~3,500 training examples), so it's
+   kept as cheap insurance for the chat-style test set, where small systems may do worse.
 3. **Approve** the proposed service durations, prices, and equipment (§10).
 4. **Who edits** `SERVICE_CODES` / `PART_TYPES` (Brandon's Type 1 files).
 5. **Demo scope:** end with a real booking, or stop at the quote? Booking tools
