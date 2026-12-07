@@ -10,6 +10,7 @@ node_modules/
 
 # NHTSA complaints (large, regenerable: python -m frontdesk triage data)
 data/
+models/
 .DS_Store
 
 # eval transcripts (large, regenerable); runs.jsonl stays committed

@@ -66,6 +66,21 @@ def cmd_eval(args: argparse.Namespace) -> None:
     runner.run_suite(picked, k=args.k, workers=args.workers, use_judge=not args.no_judge, label=args.label)
 
 
+def cmd_triage_data(args: argparse.Namespace) -> None:
+    """Download NHTSA complaints and build the classifier's train/val/test splits."""
+    from frontdesk.triage import data
+
+    print(data.run())
+    print(f"Wrote {data.OUT_DIR}")
+
+
+def cmd_triage_baselines(args: argparse.Namespace) -> None:
+    """Keyword rules + TF-IDF/logistic regression, scored on the validation set."""
+    from frontdesk.triage import baselines
+
+    print(baselines.run())
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="frontdesk", description="Front-desk agent for Main Street Auto.")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -87,6 +102,11 @@ def build_parser() -> argparse.ArgumentParser:
     ev.add_argument("--no-judge", action="store_true", help="skip LLM-judge rubrics (code checks only)")
     ev.add_argument("--label", help="tag this run in runs.jsonl, e.g. 'baseline'")
     ev.set_defaults(func=cmd_eval)
+
+    triage = commands.add_parser("triage", help="symptom classifier (NHTSA complaints)")
+    triage_commands = triage.add_subparsers(dest="triage_command", required=True)
+    triage_commands.add_parser("data", help="download complaints, build train/val/test splits").set_defaults(func=cmd_triage_data)
+    triage_commands.add_parser("baselines", help="train keyword + TF-IDF/logistic regression, score on val").set_defaults(func=cmd_triage_baselines)
 
     return parser
 
