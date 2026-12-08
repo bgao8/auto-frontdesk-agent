@@ -43,6 +43,20 @@ SERVICES = [
     ("state_inspection", "State inspection", 50, 45, None, False, ["lift"]),
 ]
 
+# Run order within one booking (low first). Gaps of 10 leave room to slot in new services.
+# Diagnose first (it may change the rest of the job); alignment after anything that touches
+# brakes, wheels, or tires; inspection last, on the finished car.
+SEQUENCE = {
+    "diagnostic": 10,
+    "battery_replacement": 20,
+    "oil_change": 30,
+    "brake_pads_front": 40,
+    "brake_pads_rear": 50,
+    "tire_rotation": 60,
+    "wheel_alignment": 70,
+    "state_inspection": 80,
+}
+
 DESCRIPTIONS = {
     "oil_change": "Oil and filter change. Filter included in the price.",
     "brake_pads_front": "Replace front brake pads. Labor price; pads billed separately.",
@@ -110,11 +124,14 @@ def seed(conn: sqlite3.Connection) -> None:
         services = {}
         for code, name, labor, minutes, part_type, billed, needs in SERVICES:
             cur = conn.execute(
-                """INSERT INTO services (shop_id, code, name, labor_cents, duration_min, part_type, parts_billed, description)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
-                (SHOP_ID, code, name, labor * 100, minutes, part_type, int(billed), DESCRIPTIONS.get(code)),
+                """INSERT INTO services (shop_id, code, name, labor_cents, duration_min, sequence, part_type,
+                                        parts_billed, description)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (SHOP_ID, code, name, labor * 100, minutes, SEQUENCE[code], part_type, int(billed),
+                 DESCRIPTIONS.get(code)),
             )
-            services[code] = {"id": cur.lastrowid, "labor": labor * 100, "minutes": minutes, "billed": billed}
+            services[code] = {"id": cur.lastrowid, "labor": labor * 100, "minutes": minutes, "billed": billed,
+                              "sequence": SEQUENCE[code]}
             for resource in ["mechanic", *needs]:
                 conn.execute(
                     "INSERT INTO service_resources (service_id, resource_type_id, quantity) VALUES (?, ?, 1)",
@@ -149,24 +166,27 @@ def seed(conn: sqlite3.Connection) -> None:
                 vehicles[name] = v.lastrowid
 
         def book(customer: str, start: datetime, items: list[tuple[str, str | None]], status: str) -> None:
-            """items = [(service_code, part_sku or None)]; services run back to back."""
-            minutes = sum(services[code]["minutes"] for code, _ in items)
-            lines = []
-            for code, sku in items:
+            """items = [(service_code, part_sku or None)]; services run back to back, in sequence order."""
+            lines, t = [], start
+            for code, sku in sorted(items, key=lambda item: services[item[0]]["sequence"]):
                 svc = services[code]
                 part_cents = parts[sku]["price"] if sku and svc["billed"] else 0
-                lines.append((svc["id"], parts[sku]["id"] if sku else None, svc["labor"], part_cents))
-            subtotal = sum(labor + part for _, _, labor, part in lines)
+                end = t + timedelta(minutes=svc["minutes"])
+                lines.append((svc["id"], parts[sku]["id"] if sku else None, svc["labor"], part_cents,
+                              clock.to_db(t), clock.to_db(end)))
+                t = end
+            subtotal = sum(line[2] + line[3] for line in lines)
             cur = conn.execute(
                 """INSERT INTO appointments (shop_id, customer_id, vehicle_id, start_at, end_at, status,
                                              subtotal_cents, total_cents, created_at, updated_at)
                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (SHOP_ID, customers[customer], vehicles.get(customer), clock.to_db(start),
-                 clock.to_db(start + timedelta(minutes=minutes)), status, subtotal, subtotal, ts, ts),
+                 clock.to_db(t), status, subtotal, subtotal, ts, ts),
             )
             conn.executemany(
-                """INSERT INTO appointment_items (appointment_id, service_id, part_id, labor_cents, part_cents)
-                   VALUES (?, ?, ?, ?, ?)""",
+                """INSERT INTO appointment_items (appointment_id, service_id, part_id, labor_cents, part_cents,
+                                                  start_at, end_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
                 [(cur.lastrowid, *line) for line in lines],
             )
 

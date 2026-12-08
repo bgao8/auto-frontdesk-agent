@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[2]
 MODEL_PATH = ROOT / "models" / "triage" / "tfidf_lr.joblib"
 
 
-def build(C: float = 1.0, class_weight: str | None = None) -> Pipeline:
+def build(C: float = 1.0, class_weight: str | None = "balanced") -> Pipeline:
     return Pipeline([
         ("tfidf", TfidfVectorizer(
             lowercase=True,
