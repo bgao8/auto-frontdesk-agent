@@ -51,11 +51,11 @@ def find_fitting_parts(conn: sqlite3.Connection, shop_id: int, vehicle: sqlite3.
         FROM parts p
         JOIN part_fitments f ON f.part_id = p.id
         WHERE p.shop_id = ?
-          AND p.part_type = ?
-          AND f.make = ? COLLATE NOCASE
-          AND f.model = ? COLLATE NOCASE
-          AND ? BETWEEN f.year_from AND f.year_to
-        ORDER BY p.qty_on_hand > 0 DESC, p.price_cents
+            AND p.part_type = ?
+            AND f.make = ? COLLATE NOCASE
+            AND f.model = ? COLLATE NOCASE
+            AND ? BETWEEN f.year_from AND f.year_to
+            ORDER BY p.qty_on_hand > 0 DESC, p.price_cents
         """,
         (shop_id, part_type, vehicle["make"], vehicle["model"], vehicle["year"]),
     ).fetchall()
