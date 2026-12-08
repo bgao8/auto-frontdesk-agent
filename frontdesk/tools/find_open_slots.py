@@ -9,7 +9,7 @@ from frontdesk.tools.common import (
     require_vehicle_id,
     vehicle_desc,
 )
-from frontdesk.scheduling import find_options
+from frontdesk.scheduling import find_options, MAX_AHEAD
 from frontdesk.tools.context import ToolContext
 from frontdesk.tools.errors import ToolInputError, ToolRejected
 from frontdesk.tools.get_quote import SERVICE_CODES
@@ -77,6 +77,13 @@ def find_open_slots(conn: sqlite3.Connection, ctx: ToolContext, args: dict) -> d
             start_day = date.fromisoformat(preferred)
         except (TypeError, ValueError):
             raise ToolInputError("'preferred_date' must be a date like '2026-12-04'.")
+        
+    last_day = (clock.now() + MAX_AHEAD).date()
+    if start_day > last_day:
+        raise ToolRejected(
+            f"We only book up to 30 days ahead (through {last_day:%A, %b %-d}). "
+            "Ask the customer for an earlier date."
+        )
 
     vehicle = load_vehicle(conn, ctx, vehicle_id)
 
