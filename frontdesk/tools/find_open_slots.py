@@ -114,16 +114,16 @@ def find_open_slots(conn: sqlite3.Connection, ctx: ToolContext, args: dict) -> d
 
 
 def _parts_wait_days(conn, shop_id: int, vehicle, codes: list[str]) -> int:
-      """Days until every needed part is in stock: 0 if all in stock, else the longest order lead time.
-      Uses the same part get_quote picks (in-stock first, then cheapest)."""
-      marks = ",".join("?" * len(codes))
-      rows = conn.execute(
-          f"SELECT part_type FROM services WHERE shop_id = ? AND code IN ({marks}) AND part_type IS NOT NULL",
-          (shop_id, *codes),
-      ).fetchall()
-      wait = 0
-      for r in rows:
-          fits = find_fitting_parts(conn, shop_id, vehicle, r["part_type"])
-          if fits and fits[0]["qty_on_hand"] == 0:
-              wait = max(wait, fits[0]["order_lead_days"])
-      return wait
+    """Days until every needed part is in stock: 0 if all in stock, else the longest order lead time.
+    Uses the same part get_quote picks (in-stock first, then cheapest)."""
+    marks = ",".join("?" * len(codes))
+    rows = conn.execute(
+        f"SELECT part_type FROM services WHERE shop_id = ? AND code IN ({marks}) AND part_type IS NOT NULL",
+        (shop_id, *codes),
+    ).fetchall()
+    wait = 0
+    for r in rows:
+        fits = find_fitting_parts(conn, shop_id, vehicle, r["part_type"])
+        if fits and fits[0]["qty_on_hand"] == 0:
+            wait = max(wait, fits[0]["order_lead_days"])
+    return wait
