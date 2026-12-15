@@ -1,12 +1,5 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import { sendMessage } from "./api";
-
-interface Message {
-  id: string;
-  from: "customer" | "agent";
-  text: string;
-  failed?: boolean;
-}
 
 const SUGGESTIONS = [
   "How much is an oil change?",
@@ -14,12 +7,17 @@ const SUGGESTIONS = [
   "My check engine light is on",
 ];
 
-export default function Chat({ visible }: { visible: boolean }) {
-  const [messages, setMessages] = useState<Message[]>([]);
+/** The agent sometimes writes **bold**; everything else is shown as plain text. */
+function withBold(text) {
+  return text.split(/\*\*(.+?)\*\*/g).map((part, i) => (i % 2 ? <strong key={i}>{part}</strong> : part));
+}
+
+export default function Chat({ visible }) {
+  const [messages, setMessages] = useState([]); // { id, from: "customer" | "agent", text, failed? }
   const [draft, setDraft] = useState("");
   const [waiting, setWaiting] = useState(false);
-  const listRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef(null);
+  const inputRef = useRef(null);
 
   useEffect(() => {
     if (!visible) return;
@@ -27,7 +25,7 @@ export default function Chat({ visible }: { visible: boolean }) {
     if (list) list.scrollTop = list.scrollHeight;
   }, [messages, waiting, visible]);
 
-  async function deliver(id: string, text: string) {
+  async function deliver(id, text) {
     setWaiting(true);
     setMessages((all) => all.map((m) => (m.id === id ? { ...m, failed: false } : m)));
     try {
@@ -40,17 +38,17 @@ export default function Chat({ visible }: { visible: boolean }) {
     }
   }
 
-  function send(raw: string) {
+  function send(raw) {
     const text = raw.trim();
     if (!text || waiting) return;
     const id = crypto.randomUUID();
     setMessages((all) => [...all, { id, from: "customer", text }]);
     setDraft("");
     inputRef.current?.focus();
-    void deliver(id, text);
+    deliver(id, text);
   }
 
-  function onSubmit(e: FormEvent) {
+  function onSubmit(e) {
     e.preventDefault();
     send(draft);
   }
@@ -71,11 +69,11 @@ export default function Chat({ visible }: { visible: boolean }) {
         )}
         {messages.map((m) => (
           <div key={m.id} className={`message ${m.from}`}>
-            <p>{m.text}</p>
+            <p>{m.from === "agent" ? withBold(m.text) : m.text}</p>
             {m.failed && (
               <div className="send-error">
                 Couldn't get a reply.{" "}
-                <button type="button" disabled={waiting} onClick={() => void deliver(m.id, m.text)}>
+                <button type="button" disabled={waiting} onClick={() => deliver(m.id, m.text)}>
                   Try again
                 </button>
               </div>

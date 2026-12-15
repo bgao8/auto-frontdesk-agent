@@ -1,5 +1,5 @@
-import { useEffect, useState, type CSSProperties } from "react";
-import { getAppointments, type Appointment } from "./api";
+import { useEffect, useState } from "react";
+import { getAppointments } from "./api";
 import { addDays, formatTime, isoDate, minutesOf, workWeekStart } from "./dates";
 
 const OPEN = 8; // first and last hour drawn
@@ -7,16 +7,15 @@ const CLOSE = 18;
 const HOUR_PX = 58;
 const HOURS = Array.from({ length: CLOSE - OPEN }, (_, i) => OPEN + i);
 
-const toPx = (minutes: number) => ((minutes - OPEN * 60) / 60) * HOUR_PX;
-const hourLabel = (h: number) => `${h % 12 || 12} ${h < 12 ? "AM" : "PM"}`;
+const toPx = (minutes) => ((minutes - OPEN * 60) / 60) * HOUR_PX;
+const hourLabel = (h) => `${h % 12 || 12} ${h < 12 ? "AM" : "PM"}`;
 
-interface Placed { appt: Appointment; lane: number; lanes: number }
-
-/** Put overlapping bookings side by side. Each group of overlapping bookings shares one lane count. */
-function layOut(appts: Appointment[]): Placed[] {
-  const placed: Placed[] = [];
-  let group: Placed[] = [];
-  let laneEnds: string[] = [];
+/** Put overlapping bookings side by side. Each group of overlapping bookings shares one lane count.
+ *  Returns [{ appt, lane, lanes }]. */
+function layOut(appts) {
+  const placed = [];
+  let group = [];
+  let laneEnds = [];
   const closeGroup = () => {
     group.forEach((p) => (p.lanes = laneEnds.length));
     placed.push(...group);
@@ -36,9 +35,9 @@ function layOut(appts: Appointment[]): Placed[] {
 
 export default function Calendar() {
   const [monday, setMonday] = useState(() => workWeekStart(new Date()));
-  const [appts, setAppts] = useState<Appointment[]>([]);
+  const [appts, setAppts] = useState([]);
   const [failed, setFailed] = useState(false);
-  const [selected, setSelected] = useState<Appointment | null>(null);
+  const [selected, setSelected] = useState(null);
 
   useEffect(() => {
     let stale = false; // ignore a slow response for a week we've already left
@@ -62,7 +61,7 @@ export default function Calendar() {
   const widths = days.map((d) => 1 + 0.85 * (Math.max(1, ...d.placed.map((p) => p.lanes)) - 1));
   const columns = `3.5rem ${widths.map((w) => `minmax(0, ${w}fr)`).join(" ")}`;
 
-  const short = (d: Date) => d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  const short = (d) => d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
 
   return (
     <section className="calendar" aria-label="Calendar">
@@ -87,7 +86,7 @@ export default function Calendar() {
       </div>
 
       <div className="week-scroll">
-        <div className="week" style={{ gridTemplateColumns: columns, "--hour": `${HOUR_PX}px` } as CSSProperties}>
+        <div className="week" style={{ gridTemplateColumns: columns, "--hour": `${HOUR_PX}px` }}>
           <div className="gutter">
             <div className="day-head" />
             <div className="hours">
