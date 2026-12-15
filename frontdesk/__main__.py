@@ -81,6 +81,13 @@ def cmd_triage_baselines(args: argparse.Namespace) -> None:
     print(baselines.run())
 
 
+def cmd_triage_threshold(args: argparse.Namespace) -> None:
+    """Coverage vs accuracy for the confidence cutoff τ, and a calibration check, on val."""
+    from frontdesk.triage import threshold
+
+    print(threshold.run())
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="frontdesk", description="Front-desk agent for Main Street Auto.")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -107,6 +114,7 @@ def build_parser() -> argparse.ArgumentParser:
     triage_commands = triage.add_subparsers(dest="triage_command", required=True)
     triage_commands.add_parser("data", help="download complaints, build train/val/test splits").set_defaults(func=cmd_triage_data)
     triage_commands.add_parser("baselines", help="train keyword + TF-IDF/logistic regression, score on val").set_defaults(func=cmd_triage_baselines)
+    triage_commands.add_parser("threshold", help="confidence cutoff τ: coverage vs accuracy + calibration on val").set_defaults(func=cmd_triage_threshold)
 
     return parser
 

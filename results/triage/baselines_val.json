@@ -1,5 +1,5 @@
 {
-  "saved_at": "2026-12-07T12:33:49",
+  "saved_at": "2026-12-13T15:42:38",
   "split": "val",
   "train_sources": [
     "owner"
@@ -808,7 +808,7 @@
     {
       "C": 0.5,
       "class_weight": "none",
-      "fit_seconds": 84.3,
+      "fit_seconds": 72.1,
       "metrics": {
         "all": {
           "n": 44743,
@@ -1610,7 +1610,7 @@
     {
       "C": 0.5,
       "class_weight": "balanced",
-      "fit_seconds": 51.2,
+      "fit_seconds": 41.4,
       "metrics": {
         "all": {
           "n": 44743,
@@ -2412,7 +2412,7 @@
     {
       "C": 2.0,
       "class_weight": "none",
-      "fit_seconds": 133.1,
+      "fit_seconds": 114.5,
       "metrics": {
         "all": {
           "n": 44743,
@@ -3214,7 +3214,7 @@
     {
       "C": 2.0,
       "class_weight": "balanced",
-      "fit_seconds": 84.0,
+      "fit_seconds": 74.5,
       "metrics": {
         "all": {
           "n": 44743,
@@ -4016,7 +4016,7 @@
     {
       "C": 8.0,
       "class_weight": "none",
-      "fit_seconds": 130.1,
+      "fit_seconds": 124.3,
       "metrics": {
         "all": {
           "n": 44743,
@@ -4818,7 +4818,7 @@
     {
       "C": 8.0,
       "class_weight": "balanced",
-      "fit_seconds": 79.7,
+      "fit_seconds": 80.3,
       "metrics": {
         "all": {
           "n": 44743,

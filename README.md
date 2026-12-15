@@ -25,7 +25,7 @@ A customer texts Main Street Auto (a fictional shop with 3 lifts, 1 alignment ra
 ## Symptom Classifier
 A text classifier, trained on real vehicle complaints, that maps a customer's description of a problem to the vehicle system most likely at fault. The agent calls it as a tool; code turns the prediction into a starting service. Full decision log: [`docs/classifier-decisions.md`](docs/classifier-decisions.md).
 
-**Data.** NHTSA's public vehicle safety complaints (owners describing a problem in their own words, tagged with the components involved), 2020–2026. Rows are grouped into complaints, NHTSA's ~40 component categories are merged into **12 systems** (brakes, steering, suspension, tires/wheels, engine, fuel, powertrain, electrical, lighting, visibility, driver assist, body/safety), and junk text, duplicates, and "unknown" labels are dropped. Only the columns the model needs are kept: no names, VINs, cities, or dealers.
+**Data.** NHTSA's public vehicle safety complaints (a problem described by the owner, or by NHTSA staff writing up a hotline call, tagged with the components involved), 2020–2026. Rows are grouped into complaints, NHTSA's 51 component categories are merged into **12 systems** (brakes, steering, suspension, tires/wheels, engine, fuel, powertrain, electrical, lighting, visibility, driver assist, body/safety), and junk text, duplicates, and "unknown" labels are dropped. Only the columns the model needs are kept: no names, VINs, cities, or dealers. The model trains on owner-written complaints only, since staff write-ups use NHTSA's own category names.
 
 | Split | Complaints received | Size |
 |---|---|---|
@@ -39,8 +39,8 @@ A text classifier, trained on real vehicle complaints, that maps a customer's de
 
 **Models, simplest first:**
 1. **Keyword rules** ("brake" → brakes): the non-ML baseline.
-2. **TF-IDF + logistic regression:** the main model. Bag of words, fully explainable (top words per system).
-3. **1D CNN** (PyTorch, from scratch): tests whether word order helps by learning phrase detectors like "grinding when braking."
+2. **TF-IDF + logistic regression:** the main model. Counts words and two-word phrases; fully explainable (top phrases per system).
+3. **1D CNN** (PyTorch, from scratch): tests whether word order beyond two-word phrases helps by learning phrase detectors like "grinding when braking."
 4. **Claude zero-shot:** the "why not just ask an LLM?" comparison on accuracy, cost, and latency.
 
 k-means clustering is used for analysis: checking whether the merged categories hold together and what's hiding in the "unknown" complaints.
@@ -75,15 +75,15 @@ k-means clustering is used for analysis: checking whether the merged categories 
 
 ## MVP Roadmap
 - [x] **Read-only agent:** schema + seed data with a freezable clock, tool registry, `check_parts` and `get_quote`, hand-written agent loop, CLI chat
-- [ ] **Booking:** capacity-aware slot finder, create / modify / cancel / list bookings, eval runner + baseline scores
+- [ ] **Booking:** capacity-aware slot finder (done: `find_open_slots`), create / modify / cancel / list bookings, eval runner + baseline scores
 - [ ] **Guardrails:** owner escalation queue, deposit flow with a fake payment provider, guardrail audit + eval rerun
 - [ ] **API + evals:** async HTTP API (`202` + polling), ~15 scenarios × 3 runs each
 - [ ] **Demo:** React UI with chat, trace panel, and owner panel; write-ups of design decisions and failures found
 - [ ] **Symptom classifier:**
   - [x] Data pipeline: download, label merge, cleaning, time-based splits
-  - [ ] Keyword and TF-IDF + logistic regression baselines, evaluation code
-  - [ ] Chat-style test set; k-means analysis
-  - [ ] 1D CNN; Claude zero-shot comparison; confidence cutoff
+  - [x] Keyword and TF-IDF + logistic regression baselines, evaluation code
+  - [x] Confidence cutoff τ = 0.5 (≥ 90% accuracy on confident answers) and calibration check
+  - [ ] Chat-style test set; Claude zero-shot comparison
   - [ ] Expanded service catalog, `triage_symptom` tool, safety rule, eval scenarios
 - [ ] **Stretch:** `check_recalls` tool (NHTSA recalls API), Stripe test mode, simulated multi-turn customers, LLM-as-judge for tone, SMS via Twilio
 
@@ -91,13 +91,15 @@ k-means clustering is used for analysis: checking whether the merged categories 
 
 ## Status
 **MVP in progress.**
-The read-only agent works end to end: a customer can ask about parts and prices in the CLI chat, and the agent answers from tool results. The symptom classifier's data pipeline is built. ML baselines are next.
+The read-only agent works end to end: a customer can ask about parts and prices in the CLI chat, and the agent answers from tool results. The symptom classifier's data pipeline and baselines (keyword rules, TF-IDF + logistic regression) are built and scored on validation, and its confidence cutoff is chosen.
 
 ```bash
 python3.13 -m venv .venv && .venv/bin/pip install -e ".[dev]"   # add ,ml for the classifier: ".[dev,ml]"
 # .env at the repo root: ANTHROPIC_API_KEY=...  (optional: FRONTDESK_NOW=2026-12-01T10:00 freezes the clock)
 .venv/bin/python -m frontdesk db reset       # create the schema and load seed data
 .venv/bin/python -m frontdesk chat           # chat as a seeded customer (--phone to pick another)
-.venv/bin/python -m frontdesk triage data    # download NHTSA complaints, build train/val/test splits (data/nhtsa/)
+.venv/bin/python -m frontdesk triage data       # download NHTSA complaints, build train/val/test splits (data/nhtsa/)
+.venv/bin/python -m frontdesk triage baselines  # train keyword + TF-IDF/logistic regression, save the model (~5 min)
+.venv/bin/python -m frontdesk triage threshold  # confidence cutoff: coverage vs accuracy + calibration, saves figures
 .venv/bin/python -m pytest -q
 ```

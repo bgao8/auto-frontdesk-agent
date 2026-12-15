@@ -67,8 +67,8 @@ Investigation, public **vehicle safety complaints** database.
 |---|---|
 | 292k complaints, 419k rows (one row per complaint × component) | Plenty of data; must group rows by complaint ID (`ODINO`) |
 | 30% of complaints have 2–3 components | Single-label needs a rule for them (§4) |
-| ~40 broad categories, with duplicates ("SERVICE BRAKES" vs "SERVICE BRAKES, HYDRAULIC") | Merge into 12 systems (§3) |
-| Fine sub-components mostly missing in recent years (can't tell pads from ABS; "battery" only 316×) | Predict systems, not parts or services |
+| 51 top-level categories, with duplicates ("SERVICE BRAKES" vs "SERVICE BRAKES, HYDRAULIC") | Merge into 12 systems (§3) |
+| Fine sub-components mostly missing in recent years (can't tell pads from ABS; a battery component appears only 375× in 2020–24) | Predict systems, not parts or services |
 | No routine maintenance (oil change, rotation, inspection): it's a *safety* database | Classifier only handles "something's wrong"; maintenance requests are asked for by name |
 | "UNKNOWN OR OTHER" is the 3rd-largest category (41k rows) | Not a real class; ignored |
 | Median 83 words, 28% ALL CAPS, 25% mention recalls; chat messages are 10–20 words | Domain shift → chat-style test set (§8) |
@@ -123,8 +123,9 @@ Code: `frontdesk/triage/labels.py`. Only the top-level category (before the firs
 | **Known limitation** | We don't train on the ambiguous, multi-system cases, which are some of the hardest real ones. |
 
 Consequences of single-label:
-- **"Unsure" rule:** if the top probability is below a cutoff **τ** (chosen on the validation
-  set), code recommends a general diagnostic instead of trusting the guess.
+- **"Unsure" rule:** if the top probability is below a cutoff **τ = 0.5** (chosen on the
+  validation set, §9), the agent asks one follow-up question instead of trusting the guess; still
+  unsure → a general diagnostic.
 - **Safety moves out of the model:** handled by a deterministic phrase rule (§9), not per-class
   thresholds.
 
@@ -169,7 +170,7 @@ everything else (mostly **EVOQ**, the hotline) = NHTSA staff writing up the call
 | Finding | Number |
 |---|---|
 | Staff-written share | 26% of train, 31% of val, 26% of test |
-| NHTSA category names appear almost only in staff text | "service brakes" 5.0% of staff texts vs 0.0% of owner; "fuel system" 7.4% vs 0.3%; "power train" 4.1% vs 0.4% |
+| NHTSA category names appear almost only in staff text | In train: "service brakes" 4.6% of staff texts vs 0.1% of owner; "fuel system" 4.1% vs 0.3%; "power train" 4.4% vs 0.3% |
 | Staff text often includes the dealer's diagnosis | e.g. "the cam phasers were fractured"; a customer wouldn't know this yet |
 | Model trained on everything scores much higher on staff text | val accuracy 0.931 staff vs 0.846 owner: the overall number was inflated |
 
@@ -177,7 +178,7 @@ everything else (mostly **EVOQ**, the hotline) = NHTSA staff writing up the call
 |---|---|
 | **Train on owner-written complaints only** (113,538 of 152,502) | Chat customers write like owners, not like NHTSA staff. The model should learn customer language, not read the label off the text. |
 | Keep staff-written complaints in **val/test**, report them **separately** | The headline number is **owner-written** (the closest proxy for chat); models are chosen on owner-written val macro-F1. |
-| Detect by the `CMPL_TYPE` field, not by matching "The contact owns" | The field is NHTSA's own record and also catches variants the text pattern misses ("TL* The contact…", "The contact's wife…", ~11k more). |
+| Detect by the `CMPL_TYPE` field, not by matching "The contact owns" | The field is NHTSA's own record and also catches variants the text pattern misses ("TL* The contact…", "The contact's wife…"): in train, 13.5k of 39k staff texts don't start with "The contact owns". |
 
 **Result (val 2024, TF-IDF + LR, C=2, balanced):**
 
@@ -200,10 +201,15 @@ and agents. Model choices map to those.
 | # | Model | Role | Course concept |
 |---|---|---|---|
 | 1 | **Keyword rule** ("brake" → brakes, …) | Non-AI baseline. If the trained models barely beat it, that's a finding. | — |
-| 2 | **TF-IDF + logistic regression** | **Main model.** Bag of words: counts words, weighted by rarity; ignores order. Fully explainable: top words per class. | Logistic regression |
-| 3 | **1D CNN** (from scratch, PyTorch), **time-boxed to 1 day** | Tests "does word order help?" Filters slide over word windows and learn phrases like "grinding when braking"; max-pooling keeps each filter's strongest match. If it doesn't beat #2, report that and move on. | CNNs |
+| 2 | **TF-IDF + logistic regression** | **Main model.** Counts words and two-word phrases, weighted by rarity; keeps word order only within adjacent pairs. Fully explainable: top words per class. | Logistic regression |
+| 3 | ~~**1D CNN**~~ **Skipped (time)** | Would test whether word order beyond adjacent pairs helps. Cut to make room for the chat-style test set and the LLM comparison; listed as future work. | CNNs |
 | 4 | **Claude zero-shot** | The "why not just use an LLM?" comparison: accuracy, cost per call, latency, consistency. | Transformers / LLMs |
-| — | **k-means** (analysis, not prediction) | Cluster complaints to check whether merged categories hold together, and to see what's inside "UNKNOWN OR OTHER". | k-means |
+| — | ~~**k-means**~~ **Skipped (time)** | Would check whether merged categories hold together and what's inside "UNKNOWN OR OTHER". Future work. | k-means |
+
+**Why the CNN and k-means were cut (decided 12-08):** one week to the exam. The open question
+with the most impact on the agent is the gap between long NHTSA text and short chat messages, not
+word order, so time went to the chat-style test set (§8), the Claude comparison, and the
+confidence cutoff (§9). Keep both as future work unless the course rubric requires them.
 
 Considered and rejected:
 
@@ -257,6 +263,39 @@ The agent judges **control flow** (whether, when, and in what order to call tool
 | **Customer override:** an explicit request ("it's my brakes") wins over the classifier | The mechanic diagnoses anyway; the model's suggestion isn't a diagnosis. Human-override point for governance. |
 | **Deterministic safety rule runs before the model:** phrases like "won't stop", "pedal to the floor", "smoke" → "don't drive it, we'll arrange a tow" | Safety must not depend on a model's probability. |
 | The classifier's output is a **suggested starting job, not a diagnosis** | A mechanic diagnoses. Human oversight. |
+
+### Confidence cutoff τ (decided: 0.5)
+
+The triage tool trusts the classifier only when its top probability is at least τ. Measured on
+owner-written val (30,845 complaints; overall accuracy 84.6%) by `python -m frontdesk triage
+threshold` (`frontdesk/triage/threshold.py`):
+
+| τ | Coverage (suggestion right away) | Accuracy when confident | Accuracy when unsure |
+|---|---|---|---|
+| 0.40 | 89.2% | 88.9% | 48.8% |
+| 0.45 | 86.0% | 89.9% | 52.2% |
+| **0.50** | **82.6%** | **90.8%** | **55.1%** |
+| 0.60 | 75.4% | 92.6% | 60.1% |
+| 0.80 | 57.9% | 95.4% | 69.8% |
+
+| Decision | Why |
+|---|---|
+| **Target: suggestions right at least 90% of the time** | A wrong suggestion costs a mis-sized booking (a mechanic still catches it at the shop); a follow-up question costs a little friction, and there's only one. 9 in 10 balances the two. |
+| **τ = 0.5**: the lowest round cutoff that meets the target | acc(τ) = P(correct \| top probability ≥ τ), measured by counting. 0.45 gives 89.9% (misses), 0.5 gives 90.8%. A higher τ only sends more customers to a follow-up: 0.6 would ask 25% instead of 17%. A round number on a 0.05 grid; the exact crossover (~0.46) would claim precision the data doesn't have. |
+| **Hard-coded**, not recomputed at runtime | Changing it should be a deliberate, reviewed decision. The script reports whether τ still meets the target after a retrain. |
+| Below τ, the model's guess is right only 55% of the time | About a coin flip, so asking is clearly better than guessing for that 17%. |
+
+**Calibration:** the model is **underconfident** (expected calibration error 0.082). Complaints
+it scores around 0.55 are right 72% of the time; on the confident group it averages 85.6%
+confidence but is right 90.8%. So τ = 0.5 is conservative. A likely cause: L2 regularization (C) shrinks the
+weights, which pulls probabilities toward the middle.
+
+**To recheck on the chat-style test set (§8):** short messages give the model fewer words, so
+confidence drops. A rough check (first 15 words of each val complaint) gave 71.8% accuracy and
+only 67% coverage at τ = 0.5. If chat needs a different cutoff, that's a finding to report.
+
+Figures: `results/triage/figures/threshold_coverage_curve.png`,
+`results/triage/figures/threshold_reliability.png`. Numbers: `results/triage/threshold_val.json`.
 
 ### Existing tools don't change
 - `get_quote` already finds the fitting part, prices it, and flags out-of-stock items, so the
@@ -315,31 +354,34 @@ fuel pump, engine, and airbag sensor):
 
 ## 12. Open decisions
 
-1. **Primary metric:** macro-F1 (lean: every system counts equally) vs accuracy. Report both,
-   plus "any match" on `test_multi` and service-level accuracy.
-2. ~~**Class imbalance**~~ **Decided: `class_weight="balanced"`.** On val it changed accuracy and
-   macro-F1 by at most 0.003 (the smallest system still has ~3,500 training examples), so it's
-   kept as cheap insurance for the chat-style test set, where small systems may do worse.
+1. **Primary metric:** macro-F1 (every system counts equally) is what model selection already
+   uses (owner-written val, §6); accuracy is reported alongside. Report both, plus "any match" on `test_multi` and service-level accuracy.
+2. ~~**Class imbalance**~~ **Decided: `class_weight="balanced"`.** At the chosen C=2 it raised
+   owner-written val accuracy and macro-F1 by about 0.001 (up to 0.004 at C=0.5; staff-written
+   macro-F1 by up to 0.021). The smallest system still has ~2,700 owner-written training
+   examples, so it's kept as cheap insurance for the chat-style test set, where small systems may do worse.
 3. **Approve** the proposed service durations, prices, and equipment (§10).
 4. **Who edits** `SERVICE_CODES` / `PART_TYPES` (Brandon's Type 1 files).
 5. **Demo scope:** end with a real booking, or stop at the quote? Booking tools
    (`create_booking`, `list_my_bookings`, `add_vehicle`) are still in the backlog.
-6. **τ (the "unsure" cutoff):** chosen on the validation set from the accuracy-vs-coverage curve.
+6. ~~**τ (the "unsure" cutoff)**~~ **Decided: τ = 0.5** (≥ 90% accuracy on confident answers,
+   82.6% coverage on owner-written val; §9).
 
 ---
 
 ## 13. Plan (exam 2026-12-17)
 
-| Day | Work |
-|---|---|
-| 1 (12-06) | Decisions; data pipeline ✅ |
-| 2 | Keyword + TF-IDF/logistic regression baselines; evaluation code |
-| 3 | Chat-style test set; k-means analysis |
-| 4 | 1D CNN (one day, hard stop) |
-| 5 | Claude zero-shot baseline; τ and calibration |
-| 6–7 | Expanded catalog; `triage_symptom` tool; safety rule; eval scenarios |
-| 8 (~12-13) | Feature freeze. Stretch: `check_recalls` |
-| 9–10 | Slides, demo script, teammate explainer, rehearsal |
+Revised 12-14 (CNN and k-means cut, §7):
+
+| When | Work | Status |
+|---|---|---|
+| 12-06 | Decisions; data pipeline | ✅ |
+| 12-07 – 12-13 | Keyword + TF-IDF/logistic regression baselines; evaluation code; code walkthrough | ✅ |
+| 12-14 | τ and calibration (#32) | ✅ |
+| 12-14 – 12-15 | Chat-style test set (#28); Claude zero-shot baseline (#31) | |
+| 12-15 – 12-16 | Expanded catalog, shrunk (#33); `triage_symptom` tool + safety rule (#34); triage eval scenarios (#35) | |
+| 12-16 | Results table + figures (#36) | |
+| 12-16 – 12-17 | Slides, demo script, teammate explainer, rehearsal (#37) | |
 
 ---
 
@@ -364,24 +406,29 @@ fuel pump, engine, and airbag sensor):
 7. **What did you do with complaints tagged with several systems?** → Dropped from training;
    separate test set scored on "any match" (§4).
 8. **Why split by time instead of randomly?** → Mirrors deployment; random leaks recall waves (§5).
-9. **How does TF-IDF + logistic regression work? What does it miss?** → Bag of words; ignores
-   order; that's what the CNN tests (§7).
-10. **How does the 1D CNN work, and did it help?** → Filters over word windows, max-pooling;
-    compare to logistic regression (§7).
+9. **How does TF-IDF + logistic regression work? What does it miss?** → Counts words and
+   two-word phrases; misses order beyond adjacent pairs and wordings it hasn't seen (§7).
+10. **Why no neural network?** → Cut for time; the bigger open question was short chat text,
+    not word order, so time went to the chat-style test set and the Claude comparison. Future
+    work (§7).
 11. **Your training text doesn't look like chat. How do you know it works on chat?** →
     Chat-style test set and its bias caveat (§8).
 12. **Why macro-F1?** → Every system counts equally; accuracy is dominated by engine (§12).
+13. **How did you pick the "unsure" cutoff, and can you trust the probabilities?** → Target:
+    suggestions right ≥ 90% of the time. Measured accuracy on confident answers at each cutoff on
+    val: 0.45 → 89.9%, 0.5 → 90.8%, so τ = 0.5 (83% answered, 17% get one follow-up). The model
+    is underconfident (ECE 0.082), so the cutoff is conservative (§9).
 
 **Responsible AI & governance**
 
-13. **What happens if the model is wrong about brakes?** → It only suggests a starting job; a
-    mechanic diagnoses; the safety phrase rule runs before the model; τ sends unsure cases to a
-    diagnostic (§9).
-14. **Can the model book a service the shop doesn't do, or set a price?** → No: mapping table in
+14. **What happens if the model is wrong about brakes?** → It only suggests a starting job; a
+    mechanic diagnoses; the safety phrase rule runs before the model; below τ = 0.5 the agent
+    asks a follow-up instead of guessing, then falls back to a diagnostic (§9).
+15. **Can the model book a service the shop doesn't do, or set a price?** → No: mapping table in
     code; prices from the database (§9, §10).
-15. **What if the customer disagrees with the model?** → The customer's explicit request wins (§9).
-16. **What personal data does the system touch?** → Processed data drops names, cities, VINs,
+16. **What if the customer disagrees with the model?** → The customer's explicit request wins (§9).
+17. **What personal data does the system touch?** → Processed data drops names, cities, VINs,
     dealers; complaint text may still contain personal details (§6).
-17. **What would you need before deploying for real?** → Evaluation on real shop messages (not
+18. **What would you need before deploying for real?** → Evaluation on real shop messages (not
     LLM-written), monitoring of drift (class mix changes, §2), confidence-based human review,
     logging of overrides, periodic retraining.
