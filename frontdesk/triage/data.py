@@ -1,6 +1,6 @@
 """NHTSA consumer complaints → cleaned, labeled train / val / test splits.
 
-Pipeline (decisions in docs/design-decisions.md, "Symptom classifier"):
+Pipeline (decisions in docs/classifier-decisions.md):
   1. Download the 5-year complaint files (2020-2024, 2025-2026) if missing.
   2. Group rows into complaints: one row per (complaint, component), so ODINO repeats.
   3. Keep vehicle and tire complaints (PROD_TYPE V/T); drop equipment and child seats.
@@ -29,6 +29,7 @@ from pathlib import Path
 
 from frontdesk.triage.labels import systems_for
 
+# retreiving dataset from NHTSA.gov
 ROOT = Path(__file__).resolve().parents[2]
 RAW_DIR = ROOT / "data" / "nhtsa" / "raw"
 OUT_DIR = ROOT / "data" / "nhtsa" / "processed"
