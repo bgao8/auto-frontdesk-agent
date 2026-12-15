@@ -3,12 +3,10 @@ import Calendar from "./Calendar";
 import Chat from "./Chat";
 import Profile from "./Profile";
 
-type Screen = "chat" | "calendar" | "profile";
-
 export default function App() {
-  const [screen, setScreen] = useState<Screen>("chat");
+  const [screen, setScreen] = useState("chat");
 
-  const navButton = (target: Screen, label: string) => (
+  const navButton = (target, label) => (
     <button
       type="button"
       aria-current={screen === target ? "page" : undefined}

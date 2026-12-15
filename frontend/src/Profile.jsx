@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { getProfile, type Profile as ProfileData } from "./api";
+import { getProfile } from "./api";
 
 export default function Profile() {
-  const [profile, setProfile] = useState<ProfileData | null>(null);
+  const [profile, setProfile] = useState(null);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
