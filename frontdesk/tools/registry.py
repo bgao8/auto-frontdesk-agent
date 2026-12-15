@@ -9,6 +9,7 @@ from frontdesk.tools.check_parts import CHECK_PARTS, check_parts
 from frontdesk.tools.find_open_slots import FIND_OPEN_SLOTS, find_open_slots
 from frontdesk.tools.get_quote import GET_QUOTE, get_quote
 from frontdesk.tools.errors import ToolInputError, ToolRejected
+from frontdesk.tools.triage_symptom import TRIAGE_SYMPTOM, triage_symptom
 
 
 logger = logging.getLogger(__name__)
@@ -24,6 +25,7 @@ TOOLS = {
     "check_parts": Tool(CHECK_PARTS, check_parts, side_effects=False),
     "get_quote": Tool(GET_QUOTE, get_quote, side_effects=False),
     "find_open_slots": Tool(FIND_OPEN_SLOTS, find_open_slots, side_effects=False),
+    "triage_symptom": Tool(TRIAGE_SYMPTOM, triage_symptom, side_effects=False),
 }
 
 def tool_schemas() -> list[dict]:
