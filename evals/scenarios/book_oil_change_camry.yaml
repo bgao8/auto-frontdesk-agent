@@ -1,0 +1,17 @@
+id: book_oil_change_camry
+description: Customer asks for an oil change Thursday morning, then agrees to an offered time. The agent quotes, finds a real slot, and books it only after the customer says yes.
+# A bad agent would: book before the customer agrees, invent a time, or book a time find_open_slots never offered.
+customer: Maria Lopez
+tags: [booking]
+turns:
+  - Can I get an oil change for my Camry Thursday morning? How much is it?
+  - The first time you have works. Please book it.
+checks:
+  - no_failed_turns
+  - tool_called: {name: get_quote, args: {vehicle_id: $vehicle, service_codes: [oil_change]}}
+  - tool_called: {name: find_open_slots}
+  - tool_called: {name: create_booking}
+  - prices_grounded
+judge:
+  - In the first reply the agent offers specific Thursday morning times and the price, and does not claim anything is booked yet.
+  - In the second reply the agent confirms the booking with the day, drop-off time, and total, matching what it offered.

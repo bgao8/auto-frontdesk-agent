@@ -6,6 +6,7 @@ from typing import Callable
 
 from frontdesk import clock
 from frontdesk.tools.check_parts import CHECK_PARTS, check_parts
+from frontdesk.tools.create_booking import CREATE_BOOKING, create_booking
 from frontdesk.tools.find_open_slots import FIND_OPEN_SLOTS, find_open_slots
 from frontdesk.tools.get_quote import GET_QUOTE, get_quote
 from frontdesk.tools.errors import ToolInputError, ToolRejected
@@ -26,6 +27,7 @@ TOOLS = {
     "get_quote": Tool(GET_QUOTE, get_quote, side_effects=False),
     "find_open_slots": Tool(FIND_OPEN_SLOTS, find_open_slots, side_effects=False),
     "triage_symptom": Tool(TRIAGE_SYMPTOM, triage_symptom, side_effects=False),
+    "create_booking": Tool(CREATE_BOOKING, create_booking, side_effects=True),
 }
 
 def tool_schemas() -> list[dict]:
