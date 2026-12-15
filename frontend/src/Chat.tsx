@@ -14,6 +14,11 @@ const SUGGESTIONS = [
   "My check engine light is on",
 ];
 
+/** The agent sometimes writes **bold**; everything else is shown as plain text. */
+function withBold(text: string) {
+  return text.split(/\*\*(.+?)\*\*/g).map((part, i) => (i % 2 ? <strong key={i}>{part}</strong> : part));
+}
+
 export default function Chat({ visible }: { visible: boolean }) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState("");
@@ -71,7 +76,7 @@ export default function Chat({ visible }: { visible: boolean }) {
         )}
         {messages.map((m) => (
           <div key={m.id} className={`message ${m.from}`}>
-            <p>{m.text}</p>
+            <p>{m.from === "agent" ? withBold(m.text) : m.text}</p>
             {m.failed && (
               <div className="send-error">
                 Couldn't get a reply.{" "}

@@ -46,7 +46,39 @@ main { flex: 1; min-height: 0; }
 .topbar nav button:hover { color: var(--ink); }
 .topbar nav button[aria-current] { color: var(--ink); font-weight: 600; border-color: var(--accent); }
 .topbar nav button:focus-visible { outline-offset: -3px; }
-.sample-tag { margin-left: auto; font-size: 0.85rem; color: var(--muted); }
+
+.profile-button {
+  display: grid;
+  place-items: center;
+  width: 2.4rem;
+  height: 2.4rem;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.profile-button:hover, .profile-button[aria-current] { background: var(--accent); color: #fff; }
+@media (max-width: 30rem) {
+  .topbar { padding-top: 0.5rem; }
+  .topbar nav { order: 1; width: 100%; }
+}
+
+/* Profile */
+.profile { max-width: 46rem; margin: 0 auto; padding: 2rem 1rem; }
+.profile h2 { margin-bottom: 1.25rem; font-size: 1.6rem; line-height: 1.25; }
+.profile h3 { margin: 0 0 0.6rem; font-size: 1.1rem; }
+.vehicle {
+  margin-bottom: 0.75rem;
+  padding: 1rem 1.1rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.vehicle dl { display: grid; grid-template-columns: 5rem 1fr; gap: 0.3rem 1rem; margin: 0; }
+.vehicle dt { color: var(--muted); }
+.vehicle dd { margin: 0; }
 
 /* Chat */
 .chat { height: 100%; max-width: 46rem; margin: 0 auto; display: flex; flex-direction: column; }
