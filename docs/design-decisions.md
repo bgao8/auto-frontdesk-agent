@@ -1,7 +1,7 @@
 # Design decisions: study guide
 
-Every decision made so far on the front-desk agent, with **what** was decided, **why**, and the
-**interview question** it answers. Organized by layer, bottom to top. A practice section is at the end.
+Every decision made so far on the front-desk agent, with **what** was decided and **why**.
+Organized by layer, bottom to top. A practice section is at the end.
 
 Theme that runs through everything:
 
@@ -63,11 +63,19 @@ Theme that runs through everything:
 - **`resource_types`**: countable things a job ties up: 3 lifts, 1 alignment rack, 3 mechanics.
   `service_resources` says what each service needs (oil change = 1 mechanic + 1 lift; battery =
   1 mechanic only).
-- **Capacity rule:** at every moment, units held by overlapping active appointments + new booking ≤ capacity.
+- **Capacity rule:** in every 30-minute cell, units held by pending/confirmed bookings + the new
+  block ≤ capacity. Cancelled bookings free their units.
 - **Mechanics are a resource** so a battery job (no lift) still fails when all 3 mechanics are busy.
 - **Generic rather than a `lifts` column:** adding a resource is a new row; a salon would have `chair`/`stylist`.
+- **Each service is its own time block** (`appointment_items.start_at/end_at`): it holds its
+  resources only while it runs, so a lift isn't tied up during the alignment that follows the brakes.
+  The appointment's start/end = drop-off / pickup.
+- **`services.sequence` sets the run order** within one booking: diagnostic first (it may change the
+  rest of the job), alignment after anything touching brakes, wheels, or tires, state inspection
+  last, on the finished car. Gaps of 10 leave room to slot in new services.
 - **Simplifications to own:** units counted, not named (no "Lift B"); all mechanics interchangeable;
-  a job holds everything for its whole duration; multi-service bookings are one contiguous block.
+  time counted in whole 30-minute cells (a 9:00–9:45 job holds the 9:30 cell too); all services of
+  one booking happen on the same day.
 - **Seeded conflicts:** next Thursday 9:00 is full (3 lifts / 3 mechanics); Friday 10–11 the only
   alignment rack is taken.
 
@@ -193,6 +201,31 @@ saves the quote. Returns `quote_id`, lines, total, deposit, duration, `parts_rea
 - **Asking again creates a new quote row** (harmless, so not idempotent). Quotes valid 7 days.
 - Shares `find_fitting_parts` with `check_parts` so they can never disagree about fitment.
 
+### `find_open_slots`
+When the shop can do one or more services for one of the customer's vehicles. Takes `vehicle_id`,
+`service_codes`, and an optional `preferred_date`; returns up to 5 options, each a drop-off and a
+pickup time. The slot finder itself is `frontdesk/scheduling.py`; the tool adds validation, parts,
+and formatting.
+
+| Decision | Why |
+|---|---|
+| Drop-offs on a **30-minute grid** | Keeps the search small (≈ 20 drop-offs a day) and times customer-friendly. |
+| The next service starts at the **next grid time** after the previous one ends | A built-in buffer: durations are estimates. |
+| All services on **one day**, in `sequence` order, at most **2 hours** apart; done **by closing** | The customer drops the car off once. A longer wait means the services don't fit together; the agent offers separate bookings or escalates instead. |
+| **Greedy placement:** each service at the earliest grid time that fits | Simple and explainable. Every drop-off time is tried, but a middle service is never pushed later, so it can miss a fit where that would keep the next gap under 2 hours; acceptable for a small shop. |
+| At least **2 hours' notice**, at most **30 days** ahead | No surprise drop-offs; bounds the search. A `preferred_date` past the window is `rejected` with the last bookable day; one in the past means "earliest". |
+| **Earliest pickup first**; on a tie, keep the **later drop-off** | Pickup is what the customer cares about; a later drop-off with the same pickup means the car waits less. |
+| **Parts on order push the first day out** by the longest lead time | Never offer a slot the parts can't make. Uses the same part `get_quote` picks (in-stock first, then cheapest), so the two tools can't disagree. |
+| Returns **display strings** (`day`, `drop_off_time`, `pickup_time`) next to the stored times | The model copies them instead of working out weekdays or formatting times itself. |
+| No options → `next_step`: offer separate days or escalate | The model never makes up a time; the description says "only offer times from this result". |
+
+- **Not a reservation:** read-only (`side_effects=False`). Two customers can see the same slot, so
+  booking must recheck capacity inside the same transaction as the write.
+- Errors follow the usual split: missing/unknown/duplicate codes or a bad date → `invalid_input`;
+  someone else's car or a date past the window → `rejected`.
+- The search stops after the first day that brings it to 5 options: later days can only give later
+  pickups.
+
 ### Requests the menu can't express
 Unclear symptom → offer `diagnostic` (renamed from "check engine light" to a general catch-all).
 Not offered (bodywork, AC) → say so, never invent a price. Unsure → escalate.
@@ -290,8 +323,11 @@ once all three are known).
    the model can recover from the first two, not the third.
 9. **How would you know a prompt change made things worse?** → Evals: deterministic checks on DB state
    and the tool-call log, plus pass rate, steps, and tokens per run, tracked across runs.
-10. **How does this scale to many shops?** → `shop_id` everywhere, policy as data, enums from the DB,
+10. **How do you stop the agent from offering a time that's already full?** → It only offers times
+    from `find_open_slots`, which counts every resource per 30-minute cell; booking rechecks capacity
+    in the same transaction as the write (§2, §4).
+11. **How does this scale to many shops?** → `shop_id` everywhere, policy as data, enums from the DB,
     Postgres with row locks, one connection per request, async turns.
-11. **Why keep thinking blocks in history?** → API requires them back unchanged; history is append-only.
-12. **What does the model see on each call?** → Tool definitions, system prompt (rules + context),
+12. **Why keep thinking blocks in history?** → API requires them back unchanged; history is append-only.
+13. **What does the model see on each call?** → Tool definitions, system prompt (rules + context),
     full history. Every call, because the API is stateless.
