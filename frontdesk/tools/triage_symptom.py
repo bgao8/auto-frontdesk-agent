@@ -116,7 +116,7 @@ def triage_symptom(conn, ctx: ToolContext, args: dict) -> dict:
                 "recalls at nhtsa.gov/recalls. Don't book it.")
     elif system == "brakes":
         result["service_codes"] = SYSTEM_TO_SERVICES[system]
-        step = ("Likely brakes. Ask whether it's the front or rear if they haven'tsaid, then quote "
+        step = ("Likely brakes. Ask whether it's the front or rear if they haven't said, then quote "
                 "only that axle with get_quote. This is a starting job, not a diagnosis.")
     else:
         result["service_codes"] = SYSTEM_TO_SERVICES[system]
