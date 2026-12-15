@@ -88,6 +88,20 @@ def cmd_triage_threshold(args: argparse.Namespace) -> None:
     print(threshold.run())
 
 
+def cmd_triage_chatset(args: argparse.Namespace) -> None:
+    """Rewrite held-out NHTSA complaints as short customer texts (the chat-style test set)."""
+    from frontdesk.triage import chatset
+
+    print(chatset.build(rebuild=args.rebuild))
+
+
+def cmd_triage_holdout(args: argparse.Namespace) -> None:
+    """Score the chosen model on NHTSA test, test_multi, and the chat-style set."""
+    from frontdesk.triage import holdout
+
+    print(holdout.run())
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="frontdesk", description="Front-desk agent for Main Street Auto.")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -115,6 +129,10 @@ def build_parser() -> argparse.ArgumentParser:
     triage_commands.add_parser("data", help="download complaints, build train/val/test splits").set_defaults(func=cmd_triage_data)
     triage_commands.add_parser("baselines", help="train keyword + TF-IDF/logistic regression, score on val").set_defaults(func=cmd_triage_baselines)
     triage_commands.add_parser("threshold", help="confidence cutoff τ: coverage vs accuracy + calibration on val").set_defaults(func=cmd_triage_threshold)
+    chat_cmd = triage_commands.add_parser("chatset", help="Claude rewrites held-out complaints as short customer texts (~$1)")
+    chat_cmd.add_argument("--rebuild", action="store_true", help="replace an existing chat set")
+    chat_cmd.set_defaults(func=cmd_triage_chatset)
+    triage_commands.add_parser("holdout", help="score the chosen model on test, test_multi, and the chat set").set_defaults(func=cmd_triage_holdout)
 
     return parser
 
