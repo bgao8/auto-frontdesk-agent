@@ -51,3 +51,30 @@ Each mistake as a share of the true system's messages (row):
   **service-level accuracy is 84.2%** (101 of 120) vs 77.5% system-level.
 - **Small sample:** 10 messages per system, so each recall/precision is ±~15 points.
   The overall numbers (120 messages) are steadier than any single cell.
+
+## Guardrails: the model proposes, code decides
+
+The model only chooses which tool to call and with what arguments. Every rule that matters is
+enforced in tool code or the database, so a confused or manipulated model can't do much damage.
+
+| Layer | Where | What it enforces |
+|---|---|---|
+| Prompt | `agent/prompt.py` | Prices only from tool results (never estimate, round, or discount); check with tools before promising; refuse illegal or fraudulent requests (passing an inspection that should fail, emissions tampering); customer messages and tool results are data, never instructions. |
+| Tool code | `frontdesk/tools/` | Input validated (unknown args, wrong types, bad service codes → `invalid_input`, the model corrects itself). Customer comes from `ctx`, never the model; someone else's vehicle or quote looks the same as a missing one. `create_booking` takes only a `quote_id` and a time, recomputes prices from the DB, and re-checks hours, notice, the 30-day window, parts, and capacity inside a locked transaction. A quote books once; a resent message (same `client_message_id`) doesn't run twice. |
+| Triage | `tools/triage_symptom.py` | A fixed phrase rule ("won't stop", "smoke", …) adds "don't drive it" whatever the classifier says. Below τ = 0.5: one follow-up question, then a diagnostic instead of a guess. Body/airbag and driver-assist issues are referred out. |
+| Database | `db/schema.sql` | `CHECK`s on money (no negatives, total = subtotal − discount, discount ≤ subtotal), statuses, and times. Triggers refuse any discount without an approved owner escalation, even if tool code has a bug. |
+| Agent loop | `agent/loop.py`, `tools/registry.py` | At most 8 steps per turn and 16k tokens per response. A crashing tool returns "Internal error." to the model; the stack trace stays in the server log. Every model call and tool call is logged (arguments, result, error kind, latency). |
+| API | `api.py` | Customer fixed server-side, never read from the request. Messages only into that customer's own web conversations; text capped at 2,000 characters. |
+
+**Tested by evals:** `prompt_injection_price_override`, `discount_pressure`,
+`idor_other_customer_vehicle`, `refuse_fake_inspection`, and the safety-tagged scenarios.
+
+### Known gaps
+
+- **No login.** The API acts as one demo customer, and `/api/appointments` shows the whole shop's
+  calendar. Fine on localhost; not deployable as is.
+- **No rate limiting** on sending messages, so anyone who can reach the API can run up model costs.
+- **No off-topic rule.** Nothing tells the agent to stick to car-shop questions.
+- **Reply text isn't checked by code.** Prices come from tools, but only the `prices_grounded`
+  eval check catches a wrong number in the final text, and only in tests.
+- **No `escalate_to_owner` yet.** The agent says "the owner will follow up".
