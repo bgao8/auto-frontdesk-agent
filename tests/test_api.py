@@ -78,18 +78,42 @@ def test_empty_message_is_rejected(web):
     assert r.status_code == 422
 
 
-def test_appointments_for_a_week(web):
-    rows = web.get("/api/appointments", params={"from": "2026-11-30", "to": "2026-12-07"}).json()
-    assert len(rows) == 5
-    james = next(r for r in rows if r["customer"] == "James Chen")
-    assert james == {
-        "id": james["id"], "customer": "James Chen", "vehicle": "2018 Honda Civic",
-        "services": ["Diagnostic", "Brake pads, front axle"],
-        "start_at": "2026-12-03T13:00:00", "end_at": "2026-12-03T16:00:00",
-        "status": "confirmed", "total_cents": 37000,
-    }
+def test_appointments_show_my_bookings_with_details(web):
+    week = web.get("/api/appointments", params={"from": "2026-11-30", "to": "2026-12-07"}).json()
+    assert week["mine"] == [{
+        "id": week["mine"][0]["id"], "vehicle": "2020 Toyota Camry", "services": ["Wheel alignment"],
+        "start_at": "2026-12-04T10:00:00", "end_at": "2026-12-04T11:00:00",
+        "status": "confirmed", "total_cents": 12000,
+    }]
+
+
+def test_other_customers_are_merged_busy_times_with_no_details(web):
+    r = web.get("/api/appointments", params={"from": "2026-11-30", "to": "2026-12-07"})
+    # Three overlapping morning bookings (Tom, Sam, Dee) become one range; James stays separate.
+    assert r.json()["busy"] == [
+        {"start_at": "2026-12-03T09:00:00", "end_at": "2026-12-03T11:00:00"},
+        {"start_at": "2026-12-03T13:00:00", "end_at": "2026-12-03T16:00:00"},
+    ]
+    for leak in ("James Chen", "Tom Reilly", "Honda Civic", "37000", "Brake pads"):
+        assert leak not in r.text
+
+
+def test_other_customers_cancelled_bookings_are_not_busy(web):
+    conn = connection.connect()
+    conn.execute("UPDATE appointments SET status = 'cancelled' WHERE start_at = '2026-12-03T13:00:00'")
+    conn.commit()
+    conn.close()
+    busy = web.get("/api/appointments", params={"from": "2026-11-30", "to": "2026-12-07"}).json()["busy"]
+    assert busy == [{"start_at": "2026-12-03T09:00:00", "end_at": "2026-12-03T11:00:00"}]
 
 
 def test_appointment_range_excludes_the_end_day(web):
     thursday = web.get("/api/appointments", params={"from": "2026-12-03", "to": "2026-12-04"}).json()
-    assert len(thursday) == 4
+    assert thursday["mine"] == []  # Maria's booking is Friday
+    assert len(thursday["busy"]) == 2
+
+
+def test_merge_joins_overlapping_and_touching_ranges():
+    assert api._merge([("T10", "T11"), ("T09", "T10"), ("T13", "T14"), ("T09", "T09:30")]) == [
+        {"start_at": "T09", "end_at": "T11"}, {"start_at": "T13", "end_at": "T14"},
+    ]
