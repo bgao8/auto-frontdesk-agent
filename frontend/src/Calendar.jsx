@@ -35,17 +35,17 @@ function layOut(appts) {
 
 export default function Calendar() {
   const [monday, setMonday] = useState(() => workWeekStart(new Date()));
-  const [appts, setAppts] = useState([]);
+  const [week, setWeek] = useState({ mine: [], busy: [] });
   const [failed, setFailed] = useState(false);
   const [selected, setSelected] = useState(null);
 
   useEffect(() => {
     let stale = false; // ignore a slow response for a week we've already left
-    setAppts([]);
+    setWeek({ mine: [], busy: [] });
     setSelected(null);
     setFailed(false);
     getAppointments(isoDate(monday), isoDate(addDays(monday, 7)))
-      .then((rows) => { if (!stale) setAppts(rows.filter((a) => a.status !== "cancelled")); })
+      .then((data) => { if (!stale) setWeek(data); })
       .catch(() => { if (!stale) setFailed(true); });
     return () => { stale = true; };
   }, [monday]);
@@ -54,7 +54,8 @@ export default function Calendar() {
   const days = Array.from({ length: 6 }, (_, i) => {
     const date = addDays(monday, i);
     const iso = isoDate(date);
-    return { date, iso, placed: layOut(appts.filter((a) => a.start_at.startsWith(iso))) };
+    const onDay = (a) => a.start_at.startsWith(iso);
+    return { date, iso, placed: layOut(week.mine.filter(onDay)), busy: week.busy.filter(onDay) };
   });
 
   // Busy days get wider columns so side-by-side bookings stay readable.
@@ -76,12 +77,17 @@ export default function Calendar() {
           {failed ? "Couldn't load bookings. Switch weeks to try again."
             : selected ? (
               <>
-                <strong>{selected.customer}</strong>
-                {selected.vehicle && `, ${selected.vehicle}`}. {selected.services.join(" + ")},{" "}
+                <strong>{selected.services.join(" + ")}</strong>
+                {selected.vehicle && `, ${selected.vehicle}`},{" "}
                 {formatTime(selected.start_at)} to {formatTime(selected.end_at)}.{" "}
                 ${(selected.total_cents / 100).toFixed(2)}, {selected.status}.
               </>
-            ) : "Select a booking to see its details."}
+            ) : (
+              <>
+                <span className="key mine" /> Your bookings (select one for details){" "}
+                <span className="key busy" /> Booked by other customers
+              </>
+            )}
         </p>
       </div>
 
@@ -95,7 +101,7 @@ export default function Calendar() {
               ))}
             </div>
           </div>
-          {days.map(({ date, iso, placed }) => (
+          {days.map(({ date, iso, placed, busy }) => (
             <div key={iso} className="day">
               <div className={`day-head${iso === today ? " today" : ""}`}>
                 {date.toLocaleDateString("en-US", { weekday: "short" })} <b>{date.getDate()}</b>
@@ -107,6 +113,17 @@ export default function Calendar() {
                     <div className="closed" style={{ top: toPx(14 * 60), bottom: 0 }} />
                   </>
                 )}
+                {busy.map((b) => {
+                  const top = toPx(minutesOf(b.start_at));
+                  return (
+                    <div
+                      key={b.start_at}
+                      className="busy"
+                      title={`Booked by another customer, ${formatTime(b.start_at)} to ${formatTime(b.end_at)}`}
+                      style={{ top, height: toPx(minutesOf(b.end_at)) - top }}
+                    />
+                  );
+                })}
                 {placed.map(({ appt, lane, lanes }) => {
                   const top = toPx(minutesOf(appt.start_at));
                   return (
@@ -123,8 +140,8 @@ export default function Calendar() {
                         width: `calc(${100 / lanes}% - 4px)`,
                       }}
                     >
-                      <strong>{appt.customer}</strong>
-                      <span>{appt.services.join(" + ")}</span>
+                      <strong>{appt.services.join(" + ")}</strong>
+                      <span>{formatTime(appt.start_at)} to {formatTime(appt.end_at)}</span>
                     </button>
                   );
                 })}
