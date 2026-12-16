@@ -36,18 +36,20 @@ main { flex: 1; min-height: 0; }
 }
 .topbar h1 { font-size: 1.1rem; }
 .topbar nav { display: flex; gap: 0.25rem; }
-.topbar nav button {
+.topbar nav a {
+  text-decoration: none;
   padding: 0.85rem 0.75rem;
   border: 0;
   border-bottom: 3px solid transparent;
   background: none;
   color: var(--muted);
 }
-.topbar nav button:hover { color: var(--ink); }
-.topbar nav button[aria-current] { color: var(--ink); font-weight: 600; border-color: var(--accent); }
-.topbar nav button:focus-visible { outline-offset: -3px; }
+.topbar nav a:hover { color: var(--ink); }
+.topbar nav a[aria-current] { color: var(--ink); font-weight: 600; border-color: var(--accent); }
+.topbar nav a:focus-visible { outline-offset: -3px; }
 
 .profile-button {
+  text-decoration: none;
   display: grid;
   place-items: center;
   width: 2.4rem;
@@ -180,6 +182,17 @@ main { flex: 1; min-height: 0; }
   background: repeating-linear-gradient(transparent 0 calc(var(--hour) - 1px), var(--line) calc(var(--hour) - 1px) var(--hour));
 }
 .closed { position: absolute; left: 0; right: 0; background: var(--ground); }
+.busy {
+  position: absolute;
+  left: 0;
+  right: 0;
+  background: repeating-linear-gradient(135deg, var(--ground) 0 6px, #e4e8ec 6px 12px);
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.key { display: inline-block; width: 0.8em; height: 0.8em; margin-left: 0.3em; vertical-align: -0.05em; border-radius: 2px; }
+.key.mine { background: var(--accent-soft); border: 1px solid #9dbbdb; }
+.key.busy { background: repeating-linear-gradient(135deg, var(--ground) 0 3px, #d3d9df 3px 6px); border: 1px solid var(--line); }
 .booking {
   position: absolute;
   overflow: hidden;

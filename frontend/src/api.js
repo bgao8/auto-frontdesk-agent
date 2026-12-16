@@ -34,9 +34,11 @@ export function getProfile() {
   return request("/me");
 }
 
-/** Appointments that start in [from, to), both "YYYY-MM-DD".
- *  Each: { id, customer, vehicle, services, start_at, end_at, status, total_cents }. vehicle can be null;
- *  times are shop-local "YYYY-MM-DDTHH:MM:SS", same as the database. */
+/** Appointments that start in [from, to), both "YYYY-MM-DD". Resolves with { mine, busy }:
+ *  mine: this customer's bookings, each { id, vehicle, services, start_at, end_at, status, total_cents }
+ *        (vehicle can be null).
+ *  busy: other customers' bookings as merged { start_at, end_at } ranges, with no details.
+ *  Times are shop-local "YYYY-MM-DDTHH:MM:SS", same as the database. Cancelled bookings are left out. */
 export function getAppointments(from, to) {
   return request(`/appointments?from=${from}&to=${to}`);
 }
