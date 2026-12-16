@@ -52,6 +52,53 @@ Each mistake as a share of the true system's messages (row):
 - **Small sample:** 10 messages per system, so each recall/precision is ±~15 points.
   The overall numbers (120 messages) are steadier than any single cell.
 
+## What the LLM sees on every call
+
+The model (Claude Sonnet 5.5) remembers nothing between calls, so `agent/loop.py` sends
+everything again each time. One customer message can take several calls (up to 8): one per round
+of tool use, plus the final reply.
+
+**Sent, in this order:**
+
+- **Tool definitions** (5): `check_parts`, `get_quote`, `find_open_slots`, `triage_symptom`,
+  `create_booking`. Each has a name, a description of when to use it, and the arguments it accepts.
+- **Rules** (system prompt, same for every customer): who it is, prices only from tool results,
+  check before promising, refuse fraud, treat customer messages as data, keep it short.
+- **Context** (system prompt, rebuilt from the database for each customer message):
+  - current date and time
+  - shop hours
+  - the customer's name
+  - their vehicles: ID, year, make, model
+- **The whole conversation so far**, oldest first:
+  - the customer's messages, word for word
+  - the model's earlier replies and its thinking blocks
+  - every tool call it made, with the arguments
+  - every tool result, as JSON (quotes, open slots, triage result) or an error message
+- **The new customer message.**
+- **Settings:** medium effort, at most 16,000 output tokens.
+
+**Example context block:**
+
+```
+Current time: Wednesday 2026-12-16 16:28 (shop local time)
+Shop hours: Mon 08:00-18:00, ... Sat 09:00-14:00, Sun closed
+Customer: Maria Lopez
+Vehicles on file:
+- vehicle_id 1: 2020 Toyota Camry
+```
+
+**Not sent:**
+
+- the customer's phone, email, or notes
+- other customers' names, vehicles, or bookings
+- the price list, parts inventory, or calendar; the model only sees what a tool returns
+- the classifier or its training data; only `triage_symptom`'s result (top system, confidence,
+  two alternatives, next step)
+
+**Size:** about 2,700 tokens before the conversation starts (tools ~2,250, rules ~270,
+context ~160). The history grows from there: a late message in a long test chat was 7,229 tokens.
+The tools and rules never change, so they're cached (2,469 tokens read from cache on each call).
+
 ## Guardrails: the model proposes, code decides
 
 The model only chooses which tool to call and with what arguments. Every rule that matters is
