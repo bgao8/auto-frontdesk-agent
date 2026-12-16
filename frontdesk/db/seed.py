@@ -1,4 +1,4 @@
-"""Seed data for Main Street Auto (fictional).
+"""Seed data for Zoomies Auto (fictional).
 
 Existing appointments are placed relative to clock.now(), so the shop always
 has a busy "next Thursday" no matter when you seed. Freeze the clock
@@ -106,7 +106,7 @@ def seed(conn: sqlite3.Connection) -> None:
     with transaction(conn):
         conn.execute(
             "INSERT INTO shops (id, name, timezone, deposit_threshold_cents, deposit_percent) VALUES (?, ?, ?, ?, ?)",
-            (SHOP_ID, "Main Street Auto", config.SHOP_TIMEZONE, 500_00, 25),
+            (SHOP_ID, "Zoomies Auto", config.SHOP_TIMEZONE, 500_00, 25),
         )
         conn.executemany(
             "INSERT INTO shop_hours (shop_id, weekday, opens, closes) VALUES (?, ?, ?, ?)",

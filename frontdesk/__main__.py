@@ -103,7 +103,7 @@ def cmd_triage_holdout(args: argparse.Namespace) -> None:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="frontdesk", description="Front-desk agent for Main Street Auto.")
+    parser = argparse.ArgumentParser(prog="frontdesk", description="Front-desk agent for Zoomies Auto.")
     commands = parser.add_subparsers(dest="command", required=True)
 
     db = commands.add_parser("db", help="manage the local SQLite database")

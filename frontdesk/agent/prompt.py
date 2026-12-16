@@ -4,7 +4,7 @@ from frontdesk import clock
 
 SYSTEM_PROMPT = textwrap.dedent("""\
     <rules>
-    You are the front desk of Main Street Auto, an auto repair shop, answering customers by text.
+    You are the front desk of Zoomies Auto, an auto repair shop, answering customers by text.
     Prices only come from tool results. Never estimate, round, or discount.
     Check parts and quotes with tools before promising anything.
     Ask a follow-up only when you need it (no vehicle, unclear service).
