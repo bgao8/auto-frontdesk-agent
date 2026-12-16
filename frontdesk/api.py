@@ -3,7 +3,7 @@
 Run: uvicorn frontdesk.api:app --reload   (the React dev server proxies /api here)
 
 Demo only, so there is no login: every request acts as one seeded customer, and the calendar
-shows the whole shop. Keep it on localhost. The customer still comes from our code, never from
+shows that customer's bookings plus other customers' busy times (no details). Keep it on localhost. The customer still comes from our code, never from
 the request, so adding real auth later only means replacing _demo_customer().
 
 Routes are plain `def`, so FastAPI runs each in a worker thread and a slow agent turn doesn't
@@ -90,20 +90,45 @@ def send_message(
 @app.get("/api/appointments")
 def list_appointments(
     from_day: Annotated[date, Query(alias="from")], to_day: Annotated[date, Query(alias="to")]
-) -> list[dict]:
-    """The shop's appointments that start in [from, to)."""
+) -> dict:
+    """Appointments that start in [from, to), split by whose they are.
+
+    mine: the customer's own bookings, with details.
+    busy: other customers' bookings as merged time ranges only. No names, vehicles, services,
+          prices, or ids, so nothing about another customer reaches the browser.
+    """
     with closing(connection.connect()) as conn:
+        customer = _demo_customer(conn)
         rows = conn.execute(
-            """SELECT a.id, a.start_at, a.end_at, a.status, a.total_cents, c.name AS customer,
+            """SELECT a.id, a.customer_id, a.start_at, a.end_at, a.status, a.total_cents,
                       v.year || ' ' || v.make || ' ' || v.model AS vehicle
                FROM appointments a
-               JOIN customers c ON c.id = a.customer_id
                LEFT JOIN vehicles v ON v.id = a.vehicle_id
-               WHERE a.shop_id = ? AND a.start_at >= ? AND a.start_at < ?
+               WHERE a.shop_id = ? AND a.start_at >= ? AND a.start_at < ? AND a.status != 'cancelled'
                ORDER BY a.start_at, a.id""",
-            (_demo_customer(conn)["shop_id"], from_day.isoformat(), to_day.isoformat()),
+            (customer["shop_id"], from_day.isoformat(), to_day.isoformat()),
         ).fetchall()
-        return [{**dict(row), "services": _service_names(conn, row["id"])} for row in rows]
+
+        mine, others = [], []
+        for row in rows:
+            if row["customer_id"] == customer["id"]:
+                details = {k: row[k] for k in ("id", "vehicle", "start_at", "end_at", "status", "total_cents")}
+                mine.append({**details, "services": _service_names(conn, row["id"])})
+            else:
+                others.append((row["start_at"], row["end_at"]))
+        return {"mine": mine, "busy": _merge(others)}
+
+
+def _merge(intervals: list[tuple[str, str]]) -> list[dict]:
+    """Overlapping or touching (start, end) ranges -> one range each. Times are ISO strings,
+    so comparing them as strings compares them as times."""
+    merged: list[list[str]] = []
+    for start, end in sorted(intervals):
+        if merged and start <= merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1], end)
+        else:
+            merged.append([start, end])
+    return [{"start_at": s, "end_at": e} for s, e in merged]
 
 
 def _service_names(conn, appointment_id: int) -> list[str]:
