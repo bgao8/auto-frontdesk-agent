@@ -14,7 +14,7 @@ I have 5 days. The goal is to **learn agent fundamentals by building a small ver
 
 ## The Business (fictional)
 
-**Main Street Auto**: a small neighborhood repair shop. 3 mechanics, the owner (Dana), and the agent working the front desk.
+**Zoomies Auto**: a small neighborhood repair shop. 3 mechanics, the owner (Dana), and the agent working the front desk.
 
 ### Services (seed data)
 

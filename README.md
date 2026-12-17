@@ -9,7 +9,7 @@ Customers also describe symptoms, not services: "it grinds when I brake" or "the
 A generic LLM chatbot can't be trusted with the business. It can make up prices, give discounts it was talked into, book a fourth car onto three lifts, and be susceptible to prompt injection.
 
 ## How It Works
-A customer texts Main Street Auto (a fictional shop with 3 lifts, 1 alignment rack, and 3 mechanics). The agent:
+A customer texts Zoomies Auto (a fictional shop with 3 lifts, 1 alignment rack, and 3 mechanics). The agent:
 1. Figures out the vehicle, the service, and the timing, and asks a follow-up only when it needs one.
    When the customer describes a symptom, a trained classifier predicts the likely vehicle system and code maps it to a starting job (see [Symptom Classifier](#symptom-classifier)).
 2. Checks that parts fit the customer's vehicle and are in stock, and flags parts that have to be ordered.
