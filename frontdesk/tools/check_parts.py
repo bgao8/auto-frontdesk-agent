@@ -19,7 +19,7 @@ CHECK_PARTS = {
         "with its price, quantity in stock, and, if it's out of stock, how many days it takes "
         "to order. Use this when the customer asks whether a part is in stock or fits their car. "
         "Do not use it to price a whole job (use get_quote) or to find appointment times "
-        "(use search_availability)."
+        "(use find_open_slots)."
     ),
     "input_schema": {
         "type": "object",
@@ -27,8 +27,8 @@ CHECK_PARTS = {
             "vehicle_id": {
                 "type": "integer",
                 "description": (
-                    "ID of the customer's vehicle, taken from the vehicles listed in the system prompt "
-                    "or returned by add_vehicle. Never guess an ID."
+                    "ID of the customer's vehicle, taken from the vehicles listed in the system prompt. "
+                    "Never guess an ID."
                 ),
             },
             "part_type": {

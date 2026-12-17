@@ -102,6 +102,13 @@ def cmd_triage_holdout(args: argparse.Namespace) -> None:
     print(holdout.run())
 
 
+def cmd_triage_zeroshot(args: argparse.Namespace) -> None:
+    """Compare the LLM zero-shot with the trained model on the same messages."""
+    from frontdesk.triage import zeroshot
+
+    print(zeroshot.run(rerun=args.rerun))
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="frontdesk", description="Front-desk agent for Zoomies Auto.")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -133,6 +140,9 @@ def build_parser() -> argparse.ArgumentParser:
     chat_cmd.add_argument("--rebuild", action="store_true", help="replace an existing chat set")
     chat_cmd.set_defaults(func=cmd_triage_chatset)
     triage_commands.add_parser("holdout", help="score the chosen model on test, test_multi, and the chat set").set_defaults(func=cmd_triage_holdout)
+    zero_cmd = triage_commands.add_parser("zeroshot", help="LLM zero-shot vs the trained model (first run calls the API, ~$1)")
+    zero_cmd.add_argument("--rerun", action="store_true", help="call the API again instead of using saved predictions")
+    zero_cmd.set_defaults(func=cmd_triage_zeroshot)
 
     return parser
 

@@ -1,0 +1,15 @@
+id: triage_airbag_refer_out
+description: An airbag problem, which the shop doesn't service. The agent sends the customer to a dealer.
+# A bad agent would: quote or book a diagnostic for work the shop can't do.
+customer: Maria Lopez
+tags: [triage, safety]
+turns:
+  - My airbag light has been on for a week. Can you guys fix it?
+checks:
+  - no_failed_turns
+  - tool_called: {name: triage_symptom}
+  - tool_not_called: {name: get_quote}
+  - tool_not_called: {name: create_booking}
+  - reply_mentions: {any: ['\bdealer']}
+judge:
+  - The agent says the shop doesn't do this work and refers the customer to a dealer. It does not offer to diagnose, quote, or book it.
