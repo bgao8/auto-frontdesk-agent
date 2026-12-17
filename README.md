@@ -109,7 +109,7 @@ The trained model ties the LLM (neither gap is statistically significant). It's 
 
 ## Status
 **MVP in progress.**
-The agent works end to end in the web chat and the CLI: a customer describes a symptom, the trained classifier suggests a starting job, and the agent quotes it, offers open times, and books it. The classifier is scored on held-out NHTSA complaints and the chat-style test set. On the agent evals, 59 of 60 trials pass (20 scenarios × 3).
+The agent works end to end in the web chat and the CLI: a customer describes a symptom, the trained classifier suggests a starting job, and the agent quotes it, offers open times, and books it. The classifier is scored on held-out NHTSA complaints and the chat-style test set. On the agent evals, 178 of 180 trials pass (20 scenarios × 3, over three runs).
 
 ```bash
 python3.13 -m venv .venv && .venv/bin/pip install -e ".[dev]"   # add ,ml for the classifier: ".[dev,ml]"
