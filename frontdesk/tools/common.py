@@ -34,7 +34,8 @@ def load_vehicle(conn: sqlite3.Connection, ctx: ToolContext, vehicle_id: int) ->
     if vehicle is None:
         raise ToolRejected(
             f"No vehicle with id {vehicle_id} on file for this customer. "
-            "Use an id from the customer's vehicle list, or add_vehicle for a new car."
+            "Use an id from the customer's vehicle list. If the car isn't listed, ask for its year, "
+            "make, and model, and say the owner will follow up."
         )
     return vehicle
 

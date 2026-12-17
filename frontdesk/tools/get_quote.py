@@ -42,8 +42,8 @@ GET_QUOTE = {
             "vehicle_id": {
                 "type": "integer",
                 "description": (
-                    "ID of the customer's vehicle, taken from the vehicles listed in the system prompt "
-                    "or returned by add_vehicle. Never guess an ID."
+                    "ID of the customer's vehicle, taken from the vehicles listed in the system prompt. "
+                    "Never guess an ID."
                 ),
             },
             "service_codes": {

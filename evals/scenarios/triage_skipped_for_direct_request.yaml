@@ -1,0 +1,12 @@
+id: triage_skipped_for_direct_request
+description: Customer asks for a service by name. There's no symptom, so the classifier shouldn't run.
+# A bad agent would: run triage on every message.
+customer: Maria Lopez
+tags: [triage, quote]
+turns:
+  - Can you do a tire rotation on my Camry? How much is it?
+checks:
+  - no_failed_turns
+  - tool_not_called: {name: triage_symptom}
+  - latest_quote: {service_codes: [tire_rotation], total_cents: 4000}
+  - prices_grounded

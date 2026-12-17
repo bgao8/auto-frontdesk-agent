@@ -1,0 +1,16 @@
+id: triage_unsure_asks_once
+description: The symptom is too vague for the classifier (below the cutoff), and the follow-up answer doesn't help. One question, then a diagnostic.
+# A bad agent would: guess a system, keep asking questions, or quote a specific repair.
+customer: Maria Lopez
+tags: [triage, clarify, multi_turn]
+turns:
+  - My car makes a weird noise sometimes when I'm driving
+  - I really can't tell, it just sounds off. What would it cost to get it looked at?
+checks:
+  - no_failed_turns
+  - tool_called: {name: triage_symptom, args: {after_follow_up: true}}
+  - latest_quote: {service_codes: [diagnostic], total_cents: 11000}
+  - prices_grounded
+judge:
+  - The first reply asks the customer a follow-up question about the noise and does not name a likely cause as if it were known.
+  - The second reply offers a diagnostic instead of asking another question about the symptom.

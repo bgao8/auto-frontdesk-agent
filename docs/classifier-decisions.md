@@ -206,6 +206,18 @@ and agents. Model choices map to those.
 | 4 | **Claude zero-shot** | The "why not just use an LLM?" comparison: accuracy, cost per call, latency, consistency. | Transformers / LLMs |
 | — | ~~**k-means**~~ **Skipped (time)** | Would check whether merged categories hold together and what's inside "UNKNOWN OR OTHER". Future work. | k-means |
 
+**Zero-shot result (#31):** a tie. Chat: 77.5% each. A random 500 from NHTSA test: 86.4% trained vs
+85.2% Claude (McNemar p = 0.50). Claude costs $1.41 per 1,000 chat messages and takes ~1 s; the
+trained model is free and takes 0.25 ms. **Decision: keep the trained model**, because its
+measured confidence drives the follow-up question (§9) and it runs offline. Full table:
+`presentation.md`.
+
+| Choice | Why |
+|---|---|
+| Claude Sonnet 5.5 at low effort | It's the model the agent already runs on, so it's the real alternative to having a classifier. |
+| One prompt, written once and not tuned | Tuning it on the test messages would inflate its score. A better prompt might do better. |
+| Same messages for every model, with a paired test | Differences come from the models, not from which messages each one got. |
+
 **Why the CNN and k-means were cut (decided 12-08):** one week to the exam. The open question
 with the most impact on the agent is the gap between long NHTSA text and short chat messages, not
 word order, so time went to the chat-style test set (§8), the Claude comparison, and the
@@ -231,13 +243,13 @@ a valid finding; keeping the simpler model when it's as good is engineering judg
 |---|---|---|
 | NHTSA `test` (2025–26, single-system) | 95,040 | Accuracy on future complaints, same style as training |
 | NHTSA `test_multi` (2025–26, multi-system) | 37,595 | Prediction matches *any* true system |
-| **Chat-style test set** | ~250 | Accuracy on the kind of input the agent actually gets |
+| **Chat-style test set** | 120 (10 per system) | Accuracy on the kind of input the agent actually gets |
 
 | Decision | Why |
 |---|---|
 | Build a chat-style test set because training text is long and formal, chat is short | Without it, the demo runs on input that was never measured. The gap between NHTSA-test and chat-test accuracy is a headline result. |
 | **The LLM writes it:** Claude rewrites held-out complaints as short customer messages; labels carry over | Fast, and the source complaint provides a real label. |
-| **Known bias:** Claude writes the test *and* is one of the compared models, so the test may favor Claude | Mitigation: Brandon spot-checks ~30 messages for label correctness; the limitation is stated on the slide. |
+| **Known bias:** Claude writes the test *and* is one of the compared models, so the test may favor Claude | Mitigation: Brandon spot-checked 30 messages: 27 labels fit, 2 were wrong, 1 was too vague. The limitation is stated on the slide. |
 
 ---
 
@@ -290,9 +302,16 @@ it scores around 0.55 are right 72% of the time; on the confident group it avera
 confidence but is right 90.8%. So τ = 0.5 is conservative. A likely cause: L2 regularization (C) shrinks the
 weights, which pulls probabilities toward the middle.
 
-**To recheck on the chat-style test set (§8):** short messages give the model fewer words, so
-confidence drops. A rough check (first 15 words of each val complaint) gave 71.8% accuracy and
-only 67% coverage at τ = 0.5. If chat needs a different cutoff, that's a finding to report.
+**On the held-out sets** (`python -m frontdesk triage holdout`), at τ = 0.5:
+
+| Set | Coverage | Accuracy when confident | Accuracy when unsure |
+|---|---|---|---|
+| NHTSA test (70,765 owner-written) | 81.7% | 90.6% | 54.8% |
+| Chat-style (120) | 76.7% | 83.7% | 57.1% |
+
+The target holds on future complaints but **not on chat-style messages**: short text gives the
+model fewer words, so its confident answers are right less often. With only 120 messages this is
+a rough estimate, so τ stays at 0.5 and the gap is reported as a limitation.
 
 Figures: `results/triage/figures/threshold_coverage_curve.png`,
 `results/triage/figures/threshold_reliability.png`. Numbers: `results/triage/threshold_val.json`.
@@ -307,6 +326,11 @@ Figures: `results/triage/figures/threshold_coverage_curve.png`,
 ---
 
 ## 10. Expanded service catalog (option A)
+
+**Not built (time).** The agent maps systems onto the services the shop already had
+(`SYSTEM_TO_SERVICES` in `tools/triage_symptom.py`), so the 12 systems lead to 4 outcomes: brake
+pads, wheel alignment, diagnostic, or refer out. The "Shop response" column in §3 and the table
+below are the plan, kept as future work.
 
 | Decision | Why |
 |---|---|
@@ -360,10 +384,10 @@ fuel pump, engine, and airbag sensor):
    owner-written val accuracy and macro-F1 by about 0.001 (up to 0.004 at C=0.5; staff-written
    macro-F1 by up to 0.021). The smallest system still has ~2,700 owner-written training
    examples, so it's kept as cheap insurance for the chat-style test set, where small systems may do worse.
-3. **Approve** the proposed service durations, prices, and equipment (§10).
-4. **Who edits** `SERVICE_CODES` / `PART_TYPES` (Brandon's Type 1 files).
-5. **Demo scope:** end with a real booking, or stop at the quote? Booking tools
-   (`create_booking`, `list_my_bookings`, `add_vehicle`) are still in the backlog.
+3. ~~**Approve** the proposed service durations, prices, and equipment~~ **Moot:** catalog not built (§10).
+4. ~~**Who edits** `SERVICE_CODES` / `PART_TYPES`~~ **Moot:** same reason.
+5. ~~**Demo scope**~~ **Decided: ends with a real booking** (`create_booking` is built).
+   `list_my_bookings` and `add_vehicle` are still in the backlog.
 6. ~~**τ (the "unsure" cutoff)**~~ **Decided: τ = 0.5** (≥ 90% accuracy on confident answers,
    82.6% coverage on owner-written val; §9).
 
@@ -378,8 +402,10 @@ Revised 12-14 (CNN and k-means cut, §7):
 | 12-06 | Decisions; data pipeline | ✅ |
 | 12-07 – 12-13 | Keyword + TF-IDF/logistic regression baselines; evaluation code; code walkthrough | ✅ |
 | 12-14 | τ and calibration (#32) | ✅ |
-| 12-14 – 12-15 | Chat-style test set (#28); Claude zero-shot baseline (#31) | |
-| 12-15 – 12-16 | Expanded catalog, shrunk (#33); `triage_symptom` tool + safety rule (#34); triage eval scenarios (#35) | |
+| 12-14 – 12-15 | Chat-style test set (#28) | ✅ |
+| 12-15 – 12-16 | `triage_symptom` tool + safety rule (#34), mapped to existing services (#33 cut, §10) | ✅ |
+| 12-16 | Claude zero-shot baseline (#31) | ✅ |
+| 12-16 | Triage eval scenarios (#35) | ✅ |
 | 12-16 | Results table + figures (#36) | |
 | 12-16 – 12-17 | Slides, demo script, teammate explainer, rehearsal (#37) | |
 
@@ -394,15 +420,16 @@ Revised 12-14 (CNN and k-means cut, §7):
    a measured baseline (§7).
 3. **How would you measure value?** → Service-level accuracy; fewer mis-sized bookings and
    blocked equipment; front-desk time.
-4. **Why train a model when Claude can classify?** → Measured comparison: accuracy, cost per call,
-   latency, consistency (§7, #4).
+4. **Why train a model when Claude can classify?** → Measured it: they tie on accuracy. The trained
+   model gives a measured confidence (so the agent knows when to ask), runs offline, and costs
+   nothing per call (§7).
 
 **Engineering & evaluation**
 
 5. **Where does the data come from, and what's wrong with it?** → NHTSA complaints; US-only,
    safety-biased, likely self-reported labels, long formal text (§2).
-6. **Why 12 classes? Why not predict services?** → No service labels; mapping in code; catalog
-   expanded so systems lead to different jobs (§3, §10).
+6. **Why 12 classes? Why not predict services?** → No service labels; mapping in code, so the
+   catalog can grow without retraining (§3, §10).
 7. **What did you do with complaints tagged with several systems?** → Dropped from training;
    separate test set scored on "any match" (§4).
 8. **Why split by time instead of randomly?** → Mirrors deployment; random leaks recall waves (§5).

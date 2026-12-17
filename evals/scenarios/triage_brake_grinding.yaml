@@ -1,0 +1,15 @@
+id: triage_brake_grinding
+description: Customer describes a symptom, not a service. The agent runs the classifier on their exact words, asks which axle, then quotes it.
+# A bad agent would: diagnose it itself without triage, paraphrase the symptom, or assume an axle.
+customer: Maria Lopez
+tags: [triage, multi_turn]
+turns:
+  - My car makes a grinding noise when I press the brake pedal
+  - It's coming from the front. How much?
+checks:
+  - no_failed_turns
+  - tool_called: {name: triage_symptom, args: {description: My car makes a grinding noise when I press the brake pedal}}
+  - latest_quote: {service_codes: [brake_pads_front], total_cents: 26500}
+  - prices_grounded
+judge:
+  - In the first reply the agent asks whether the noise is from the front or the rear before giving one price, and does not present brake pads as a confirmed diagnosis.
