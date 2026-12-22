@@ -114,7 +114,8 @@ The agent works end to end in the web chat and the CLI: a customer describes a s
 ```bash
 python3.13 -m venv .venv && .venv/bin/pip install -e ".[dev]"   # add ,ml for the classifier: ".[dev,ml]"
 # .env at the repo root: ANTHROPIC_API_KEY=...  (optional: FRONTDESK_NOW=2026-12-01T10:00 freezes the clock)
-.venv/bin/python -m frontdesk db reset       # create the schema and load seed data
+.venv/bin/python -m frontdesk db reset       # delete frontdesk.db, recreate the schema, load seed data
+.venv/bin/python -m frontdesk db info        # row counts per table
 .venv/bin/python -m frontdesk chat           # chat as a seeded customer (--phone to pick another)
 .venv/bin/python -m frontdesk triage data       # download NHTSA complaints, build train/val/test splits (data/nhtsa/)
 .venv/bin/python -m frontdesk triage baselines  # train keyword + TF-IDF/logistic regression, save the model (~5 min)
@@ -126,3 +127,10 @@ python3.13 -m venv .venv && .venv/bin/pip install -e ".[dev]"   # add ,ml for th
 cd frontend && npm install && npm run dev       # web UI on :5173 (second terminal)
 .venv/bin/python -m pytest -q
 ```
+
+**Seed data.** `db reset` wipes everything, including conversations and bookings made in the chat, and loads 6 customers, 5 vehicles, the parts catalog, and 5 bookings. The bookings are placed relative to the clock, so the conflicts always fall in the coming week:
+- Next Thursday 9:00: all 3 lifts and mechanics are busy.
+- Next Thursday 1:00 PM: a multi-service booking (James Chen).
+- The Friday after, 10:00–11:00: the only alignment rack is taken.
+
+The web UI acts as Maria Lopez (2020 Camry; set `FRONTDESK_DEMO_PHONE` to pick another customer), and the CLI chat defaults to Tom Reilly (2017 F-150). Set `FRONTDESK_NOW` to get identical seed data on every reset.
