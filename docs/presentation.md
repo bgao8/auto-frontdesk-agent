@@ -85,6 +85,49 @@ Each mistake as a share of the true system's messages (row):
 - **Small sample:** 10 messages per system, so each recall/precision is ±~15 points.
   The overall numbers (120 messages) are steadier than any single cell.
 
+## Confidence cutoff: when the agent asks instead of guessing
+
+The classifier gives each of the 12 systems a probability. If the top one is at least
+**τ = 0.5**, the agent uses the suggestion. Below that, it asks one follow-up question; if it's
+still unsure, it offers a general diagnostic.
+Sources: `results/triage/threshold_val.json`, `results/triage/holdout.json`, and
+`classifier-decisions.md` §9.
+
+| Set | Answered right away | Accuracy when confident | Accuracy when unsure |
+|---|---:|---:|---:|
+| Validation, 2024 (30,845): used to choose τ | **82.6%** | **90.8%** | **55.1%** |
+| NHTSA test, 2025–26 (70,765) | 81.7% | 90.6% | 54.8% |
+| Chat-style test (120) | 76.7% | **83.7%** | 57.1% |
+
+- **Why 0.5?** The target was 90% accuracy on confident answers. 0.45 just misses it (89.9%) and
+  0.5 meets it (90.8%). Going to 0.6 gains 1.8 points but asks 25% of customers a follow-up
+  instead of 17%.
+- **Asking is worth it:** below the cutoff, the model's guess is right only about half the time.
+- **It held up on new data:** 90.6% on complaints from later years.
+- **It misses the target on chat:** 83.7% (77 of 92 confident answers). Short messages give the
+  model fewer words. With only 92 answers, the true figure could be anywhere from about 75% to
+  90%, so τ stays at 0.5 and the gap is reported as a limitation.
+
+Figure: `results/triage/figures/threshold_coverage_curve.png`. Each point is a possible cutoff:
+answering more customers right away means being right less often.
+
+### Calibration: can you trust the probability?
+
+**The model is underconfident:** it's right more often than its probabilities say.
+
+- When it says about 55%, it's right 72% of the time. Near 100% the two agree.
+- Its confident answers average 85.6% confidence but are 90.8% accurate.
+- **Expected calibration error is 0.082:** on average, stated confidence is about 8 points away
+  from actual accuracy.
+- **So 0.5 doesn't mean "right half the time."** That's why τ was chosen by measuring accuracy at
+  each cutoff, not by reading the probability literally.
+- Likely cause, not tested: regularization shrinks the model's weights, which pulls its
+  probabilities toward the middle.
+
+Figure: `results/triage/figures/threshold_reliability.png`. The model's line sits above the
+diagonal, which means underconfident. Both figures and the calibration numbers are from
+validation.
+
 ## What the LLM sees on every call
 
 The model (Claude Sonnet 5.5) remembers nothing between calls, so `agent/loop.py` sends
