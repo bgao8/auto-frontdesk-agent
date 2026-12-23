@@ -40,6 +40,25 @@ def load_vehicle(conn: sqlite3.Connection, ctx: ToolContext, vehicle_id: int) ->
     return vehicle
 
 
+def require_booking_id(args: dict) -> int:
+    booking_id = args.get("booking_id")
+    if not isinstance(booking_id, int) or isinstance(booking_id, bool):
+        raise ToolInputError("'booking_id' is required and must be an integer.")
+    return booking_id
+
+
+def load_booking(conn: sqlite3.Connection, ctx: ToolContext, booking_id: int) -> sqlite3.Row:
+    """The booking, but only if it belongs to the customer we're talking to. Same message
+    whether it's missing or someone else's, so ids can't be probed."""
+    booking = conn.execute(
+        "SELECT * FROM appointments WHERE id = ? AND customer_id = ? AND shop_id = ?",
+        (booking_id, ctx.customer_id, ctx.shop_id),
+    ).fetchone()
+    if booking is None:
+        raise ToolRejected(f"No booking {booking_id} for this customer.")
+    return booking
+
+
 def vehicle_desc(vehicle: sqlite3.Row) -> str:
     return f"{vehicle['year']} {vehicle['make']} {vehicle['model']}"
 

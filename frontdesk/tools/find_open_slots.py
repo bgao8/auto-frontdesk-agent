@@ -4,8 +4,10 @@ from frontdesk import clock
 
 from frontdesk.tools.common import (
     find_fitting_parts,
+    load_booking,
     load_vehicle,
     reject_extra_args,
+    require_booking_id,
     require_vehicle_id,
     vehicle_desc,
 )
@@ -49,6 +51,13 @@ FIND_OPEN_SLOTS = {
                     "a specific day. Leave out to get the earliest openings."
                 ),
             },
+            "booking_id": {
+                "type": "integer",
+                "description": (
+                    "Only when changing an existing booking: its booking_id, so its current time "
+                    "doesn't count as taken. Leave out for a new booking."
+                ),
+            },
         },
         "required": ["vehicle_id", "service_codes"],
         "additionalProperties": False,
@@ -57,7 +66,7 @@ FIND_OPEN_SLOTS = {
 
 
 def find_open_slots(conn: sqlite3.Connection, ctx: ToolContext, args: dict) -> dict:
-    reject_extra_args(args, {"vehicle_id", "service_codes", "preferred_date"})
+    reject_extra_args(args, {"vehicle_id", "service_codes", "preferred_date", "booking_id"})
     vehicle_id = require_vehicle_id(args)
     codes = args.get("service_codes")
     if not isinstance(codes, list) or not codes or not all(isinstance(c, str) for c in codes):
@@ -87,11 +96,17 @@ def find_open_slots(conn: sqlite3.Connection, ctx: ToolContext, args: dict) -> d
 
     vehicle = load_vehicle(conn, ctx, vehicle_id)
 
-    wait_days = _parts_wait_days(conn, ctx.shop_id, vehicle, codes)
+    # Checked for ownership: otherwise this could hide someone else's booking and offer a taken time.
+    booking = load_booking(conn, ctx, require_booking_id(args)) if "booking_id" in args else None
+    if booking and booking["status"] not in ("pending", "confirmed"):
+        raise ToolRejected(f"Booking {booking['id']} is {booking['status']}, so it can't be changed.")
+
+    wait_days = _parts_wait_days(conn, ctx.shop_id, vehicle, codes, booking)
     start_day = max(start_day, today + timedelta(days=wait_days))
 
     try:
-        options = find_options(conn, ctx.shop_id, codes, start_day)
+        options = find_options(conn, ctx.shop_id, codes, start_day,
+                               exclude_booking_id=booking["id"] if booking else None)
     except ValueError as e:
         raise ToolRejected(str(e))
 
@@ -120,9 +135,21 @@ def find_open_slots(conn: sqlite3.Connection, ctx: ToolContext, args: dict) -> d
     return result
 
 
-def _parts_wait_days(conn, shop_id: int, vehicle, codes: list[str]) -> int:
+def _parts_wait_days(conn, shop_id: int, vehicle, codes: list[str], booking=None) -> int:
     """Days until every needed part is in stock: 0 if all in stock, else the longest order lead time.
-    Uses the same part get_quote picks (in-stock first, then cheapest)."""
+    Uses the same part get_quote picks (in-stock first, then cheapest).
+
+    With a booking being changed, parts for its current services were already due by its current
+    day, so only added services can push the date past that."""
+    if booking is not None:
+        on_booking = {r["code"] for r in conn.execute(
+            """SELECT s.code FROM appointment_items ai JOIN services s ON s.id = ai.service_id
+               WHERE ai.appointment_id = ?""", (booking["id"],))}
+        added = [c for c in codes if c not in on_booking]
+        days_until = max(0, (clock.from_db(booking["start_at"]).date() - clock.now().date()).days)
+        return min(_parts_wait_days(conn, shop_id, vehicle, codes),
+                   max(_parts_wait_days(conn, shop_id, vehicle, added), days_until))
+
     marks = ",".join("?" * len(codes))
     rows = conn.execute(
         f"SELECT part_type FROM services WHERE shop_id = ? AND code IN ({marks}) AND part_type IS NOT NULL",
