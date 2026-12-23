@@ -76,12 +76,7 @@ def create_booking(conn: sqlite3.Connection, ctx: ToolContext, args: dict) -> di
     now = clock.now()
     with transaction(conn):  # BEGIN IMMEDIATE: holds the write lock from here to commit
         # 2. The quote: this customer's only, same message whether missing or someone else's.
-        quote = conn.execute(
-            "SELECT * FROM quotes WHERE id = ? AND customer_id = ? AND shop_id = ?",
-            (quote_id, ctx.customer_id, ctx.shop_id),
-        ).fetchone()
-        if quote is None:
-            raise ToolRejected(f"No quote {quote_id} for this customer. Use a quote_id from get_quote.")
+        quote = _load_quote(conn, ctx, quote_id)
 
         # 3. A quote books once. Asking again (a retry, or the model repeating itself) is safe.
         existing = conn.execute(
@@ -94,29 +89,9 @@ def create_booking(conn: sqlite3.Connection, ctx: ToolContext, args: dict) -> di
                                    "customer the existing booking's details.")
             return result
 
-        if clock.from_db(quote["expires_at"]) < now:
-            raise ToolRejected("This quote has expired. Call get_quote again for current prices.")
-        if not quote["total_known"]:
-            raise ToolRejected("This quote has a part with no known price and can't be booked. "
-                               "Get the part price from the owner first.")
-
+        # 4. Still valid, and prices come from the DB, never from the model. If they moved, re-quote.
+        items = _check_quote(conn, quote, now)
         vehicle = load_vehicle(conn, ctx, quote["vehicle_id"])
-        items = conn.execute(
-            """SELECT qi.service_id, qi.part_id, qi.labor_cents, qi.part_cents, s.code,
-                      s.labor_cents AS labor_now, s.parts_billed, p.price_cents AS part_price_now
-               FROM quote_items qi
-               JOIN services s ON s.id = qi.service_id
-               LEFT JOIN parts p ON p.id = qi.part_id
-               WHERE qi.quote_id = ?""",
-            (quote_id,),
-        ).fetchall()
-
-        # 4. Prices come from the DB, never from the model. If they moved, re-quote.
-        for it in items:
-            part_now = (it["part_price_now"] or 0) if it["parts_billed"] else 0
-            if it["labor_now"] != it["labor_cents"] or part_now != it["part_cents"]:
-                raise ToolRejected("Prices changed since this quote. Call get_quote again and confirm "
-                                   "the new price with the customer.")
 
         # 5. The time: the same rules as find_open_slots, re-checked with the lock held.
         codes = [it["code"] for it in items]
@@ -131,10 +106,7 @@ def create_booking(conn: sqlite3.Connection, ctx: ToolContext, args: dict) -> di
 
         # 6. Deposit policy from the shop row; status follows from it.
         subtotal = sum(it["labor_cents"] + it["part_cents"] for it in items)
-        shop = conn.execute(
-            "SELECT deposit_threshold_cents, deposit_percent FROM shops WHERE id = ?", (ctx.shop_id,)
-        ).fetchone()
-        deposit = subtotal * shop["deposit_percent"] // 100 if subtotal > shop["deposit_threshold_cents"] else 0
+        deposit = _deposit_cents(conn, ctx.shop_id, subtotal)
         status = "pending" if deposit else "confirmed"
 
         # 7. Write the appointment and one time block per service.
@@ -169,8 +141,52 @@ def create_booking(conn: sqlite3.Connection, ctx: ToolContext, args: dict) -> di
     return result
 
 
-def _check_drop_off(conn, shop_id: int, vehicle, codes: list[str], drop_off, now) -> None:
-    """The rules find_open_slots applies, so a time it would never offer can't be booked."""
+def _load_quote(conn, ctx: ToolContext, quote_id: int) -> sqlite3.Row:
+    """This customer's quote only; same message whether it's missing or someone else's."""
+    quote = conn.execute(
+        "SELECT * FROM quotes WHERE id = ? AND customer_id = ? AND shop_id = ?",
+        (quote_id, ctx.customer_id, ctx.shop_id),
+    ).fetchone()
+    if quote is None:
+        raise ToolRejected(f"No quote {quote_id} for this customer. Use a quote_id from get_quote.")
+    return quote
+
+
+def _check_quote(conn, quote: sqlite3.Row, now) -> list[sqlite3.Row]:
+    """The quote's items, if it can still be booked: unexpired, total known, prices unchanged."""
+    if clock.from_db(quote["expires_at"]) < now:
+        raise ToolRejected("This quote has expired. Call get_quote again for current prices.")
+    if not quote["total_known"]:
+        raise ToolRejected("This quote has a part with no known price and can't be booked. "
+                           "Get the part price from the owner first.")
+    items = conn.execute(
+        """SELECT qi.service_id, qi.part_id, qi.labor_cents, qi.part_cents, s.code,
+                  s.labor_cents AS labor_now, s.parts_billed, p.price_cents AS part_price_now
+           FROM quote_items qi
+           JOIN services s ON s.id = qi.service_id
+           LEFT JOIN parts p ON p.id = qi.part_id
+           WHERE qi.quote_id = ?""",
+        (quote["id"],),
+    ).fetchall()
+    for it in items:
+        part_now = (it["part_price_now"] or 0) if it["parts_billed"] else 0
+        if it["labor_now"] != it["labor_cents"] or part_now != it["part_cents"]:
+            raise ToolRejected("Prices changed since this quote. Call get_quote again and confirm "
+                               "the new price with the customer.")
+    return items
+
+
+def _deposit_cents(conn, shop_id: int, subtotal: int) -> int:
+    """Shop policy: a percentage of the total, only when it's over the threshold."""
+    shop = conn.execute(
+        "SELECT deposit_threshold_cents, deposit_percent FROM shops WHERE id = ?", (shop_id,)
+    ).fetchone()
+    return subtotal * shop["deposit_percent"] // 100 if subtotal > shop["deposit_threshold_cents"] else 0
+
+
+def _check_drop_off(conn, shop_id: int, vehicle, codes: list[str], drop_off, now, booking=None) -> None:
+    """The rules find_open_slots applies, so a time it would never offer can't be booked.
+    `booking` is the one being changed, if any."""
     if drop_off.minute % 30 or drop_off.second:
         raise ToolRejected("Drop-offs are on the hour or half hour. Use a drop_off from find_open_slots.")
     if drop_off < _round_up(now + MIN_LEAD):
@@ -178,7 +194,7 @@ def _check_drop_off(conn, shop_id: int, vehicle, codes: list[str], drop_off, now
                            "Call find_open_slots for current options.")
     if drop_off.date() > (now + MAX_AHEAD).date():
         raise ToolRejected("We only book up to 30 days ahead.")
-    wait_days = _parts_wait_days(conn, shop_id, vehicle, codes)
+    wait_days = _parts_wait_days(conn, shop_id, vehicle, codes, booking)
     if drop_off.date() < now.date() + timedelta(days=wait_days):
         raise ToolRejected(f"A part has to be ordered ({wait_days} days), so that day is too early. "
                            "Call find_open_slots for options after it arrives.")

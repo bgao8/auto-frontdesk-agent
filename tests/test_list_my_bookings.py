@@ -13,6 +13,7 @@ from frontdesk.tools.create_booking import create_booking
 from frontdesk.tools.errors import ToolInputError
 from frontdesk.tools.get_quote import get_quote
 from frontdesk.tools.list_my_bookings import list_my_bookings
+from frontdesk.tools.registry import TOOLS
 
 FROZEN_NOW = "2026-12-01T10:00"
 
@@ -91,3 +92,7 @@ def test_listed_id_can_be_cancelled(conn):
 def test_takes_no_arguments(conn, args):
     with pytest.raises(ToolInputError):
         list_my_bookings(conn, customer(conn, "Maria Lopez"), args)
+
+
+def test_registered_as_a_read_only_tool():
+    assert TOOLS["list_my_bookings"].side_effects is False

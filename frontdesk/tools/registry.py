@@ -9,8 +9,11 @@ from frontdesk.tools.check_parts import CHECK_PARTS, check_parts
 from frontdesk.tools.create_booking import CREATE_BOOKING, create_booking
 from frontdesk.tools.cancel_booking import CANCEL_BOOKING, cancel_booking
 from frontdesk.tools.find_open_slots import FIND_OPEN_SLOTS, find_open_slots
+from frontdesk.tools.modify_booking import MODIFY_BOOKING, modify_booking
 from frontdesk.tools.get_quote import GET_QUOTE, get_quote
 from frontdesk.tools.errors import ToolInputError, ToolRejected
+from frontdesk.tools.list_my_bookings import LIST_MY_BOOKINGS, list_my_bookings
+from frontdesk.tools.modify_booking import MODIFY_BOOKING, modify_booking
 from frontdesk.tools.triage_symptom import TRIAGE_SYMPTOM, triage_symptom
 
 
@@ -29,7 +32,9 @@ TOOLS = {
     "find_open_slots": Tool(FIND_OPEN_SLOTS, find_open_slots, side_effects=False),
     "triage_symptom": Tool(TRIAGE_SYMPTOM, triage_symptom, side_effects=False),
     "create_booking": Tool(CREATE_BOOKING, create_booking, side_effects=True),
+    "modify_booking": Tool(MODIFY_BOOKING, modify_booking, side_effects=True),
     "cancel_booking": Tool(CANCEL_BOOKING, cancel_booking, side_effects=True),
+    "list_my_bookings": Tool(LIST_MY_BOOKINGS, list_my_bookings, side_effects=False),
 }
 
 def tool_schemas() -> list[dict]:

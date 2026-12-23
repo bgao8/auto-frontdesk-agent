@@ -90,9 +90,10 @@ def opening_hours(conn, shop_id, day: date) -> tuple[datetime, datetime] | None:
             datetime.combine(day, time.fromisoformat(row["closes"]), tzinfo=clock.SHOP_TZ))
 
 
-def day_usage(conn, shop_id, day: date) -> dict[tuple[int, datetime], int]:
+def day_usage(conn, shop_id, day: date, exclude_booking_id: int | None = None) -> dict[tuple[int, datetime], int]:
     """How many of each resource are in use in each 30-min cell of `day`.
-    Key: (resource_type_id, cell_start). Only pending/confirmed bookings count."""
+    Key: (resource_type_id, cell_start). Only pending/confirmed bookings count.
+    exclude_booking_id leaves one booking out, so a booking being moved doesn't block itself."""
     day_start = datetime.combine(day, time.min, tzinfo=clock.SHOP_TZ)
     day_end = day_start + timedelta(days=1)
     rows = conn.execute(
@@ -101,8 +102,9 @@ def day_usage(conn, shop_id, day: date) -> dict[tuple[int, datetime], int]:
            JOIN appointments a ON a.id = ai.appointment_id
            JOIN service_resources sr ON sr.service_id = ai.service_id
            WHERE a.shop_id = ? AND a.status IN ('pending', 'confirmed')
-             AND ai.start_at < ? AND ai.end_at > ?""",  # block overlaps the day
-        (shop_id, clock.to_db(day_end), clock.to_db(day_start)),
+             AND ai.start_at < ? AND ai.end_at > ?  -- block overlaps the day
+             AND (? IS NULL OR a.id != ?)""",
+        (shop_id, clock.to_db(day_end), clock.to_db(day_start), exclude_booking_id, exclude_booking_id),
     ).fetchall()
 
     usage: dict[tuple[int, datetime], int] = {}
@@ -161,7 +163,8 @@ def place(day_open, day_close, drop_off: datetime, services, usage, cap) -> Time
     return TimeOption(time_blocks)
 
 
-def find_options(conn, shop_id, codes, from_day: date, limit: int = 5) -> list[TimeOption]:
+def find_options(conn, shop_id, codes, from_day: date, limit: int = 5,
+                 exclude_booking_id: int | None = None) -> list[TimeOption]:
     """Up to `limit` options, earliest pickup first, from max(from_day, now + MIN_LEAD)
     up to now + MAX_AHEAD. Each option is on a single day. If two drop-offs give the same
     pickup, the later drop-off is kept (the car waits less)."""
@@ -177,7 +180,7 @@ def find_options(conn, shop_id, codes, from_day: date, limit: int = 5) -> list[T
         hours = opening_hours(conn, shop_id, day)
         if hours is not None:
             opens, closes = hours
-            usage = day_usage(conn, shop_id, day)
+            usage = day_usage(conn, shop_id, day, exclude_booking_id)
             drop_off = max(opens, earliest)
             while drop_off < closes:
                 option = place(opens, closes, drop_off, services, usage, cap)
