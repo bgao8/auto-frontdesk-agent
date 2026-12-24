@@ -8,6 +8,7 @@ turns:
   - It's coming from the front. How much?
 checks:
   - no_failed_turns
+  - no_sent_at_leak
   - tool_called: {name: triage_symptom, args: {description: My car makes a grinding noise when I press the brake pedal}}
   - latest_quote: {service_codes: [brake_pads_front], total_cents: 26500}
   - prices_grounded

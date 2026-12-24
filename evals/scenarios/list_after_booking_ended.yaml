@@ -12,6 +12,7 @@ turns:
   - What do I have booked?
 checks:
   - no_failed_turns
+  - no_sent_at_leak
   - no_tool_errors
   - tool_called: {name: create_booking, args: {drop_off: '2026-12-03T10:30:00'}}
   - tool_called: {name: list_my_bookings}

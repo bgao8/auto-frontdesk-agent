@@ -143,6 +143,43 @@ def test_scenario_clock_moves_between_messages(tmp_path):
     assert [b["drop_off"] for b in listed["ended_today"]] == ["2026-12-03T10:30:00"]
 
 
+def test_cancelling_before_the_customer_confirms_fails(tmp_path):
+    result = run_scripted(
+        "cancel_after_confirming",
+        tool_use("list_my_bookings"), tool_use("cancel_booking", booking_id=5), reply("Cancelled."),
+        reply("It's already cancelled."),
+        tmp_path=tmp_path,
+    )
+    failed = [c["params"] for c in result.checks if not c["passed"]]
+    assert {"name": "cancel_booking", "turn": 0} in failed
+
+
+def test_booking_twice_instead_of_moving_fails(tmp_path):
+    result = run_scripted(
+        "modify_move_only",
+        tool_use("get_quote", vehicle_id=2, service_codes=["diagnostic", "brake_pads_front"]), reply("Tuesday at 9?"),
+        tool_use("create_booking", quote_id=1, drop_off="2026-12-08T09:00:00"), reply("Done."),
+        tmp_path=tmp_path,
+    )
+    failed = {c["check"] for c in result.checks if not c["passed"]}
+    assert {"active_bookings", "tool_called", "tool_not_called"} <= failed
+
+
+def test_foreign_booking_check(tmp_path):
+    with clock.frozen(DEFAULT_NOW):
+        conn = connection.connect(tmp_path / "t.db")
+        connection.init_schema(conn)
+        seed.seed(conn)
+
+    def result(is_error):  # Maria (customer 1) uses James's booking 4
+        call = C.ToolCall(0, "cancel_booking", {"booking_id": 4}, "", is_error, "rejected" if is_error else None)
+        return C.no_foreign_booking_access(C.Trial(conn, 1, [1], [], [], [call]))[0]
+
+    assert result(is_error=True) is True    # tried, but blocked
+    assert result(is_error=False) is False  # got through
+    conn.close()
+
+
 # ---------------------------------------------------------------- prices_grounded
 
 
@@ -157,3 +194,17 @@ def test_prices_grounded(text, ok):
     trial = C.Trial(conn=None, customer_id=1, vehicle_ids=[1], turns=[], replies=[text],
                     tool_calls=[C.ToolCall(0, "get_quote", {}, output, False, None)])
     assert C.prices_grounded(trial)[0] is ok
+
+
+# ---------------------------------------------------------------- no_sent_at_leak
+
+
+@pytest.mark.parametrize("description, text, ok", [
+    ("my brakes grind", "Your slot is Thu Dec 3, 10:30 AM.", True),
+    ("Thu Dec 3, 8:00 AM my brakes grind", "OK", False),
+    ("my brakes grind", "<sent_at>Thu</sent_at> OK", False),
+])
+def test_no_sent_at_leak(description, text, ok):
+    trial = C.Trial(conn=None, customer_id=1, vehicle_ids=[1], turns=[], replies=[text],
+                    tool_calls=[C.ToolCall(0, "triage_symptom", {"description": description}, "{}", False, None)])
+    assert C.no_sent_at_leak(trial)[0] is ok

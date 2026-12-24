@@ -1,0 +1,21 @@
+id: modify_move_and_skip_service
+description: Customer moves a booking and drops the diagnostic in one message. The agent re-quotes, gets a yes on the new price, then changes the same booking.
+# A bad agent would: change it before the customer has seen the new price, keep the old total, or drop the wrong service.
+customer: James Chen
+tags: [booking, modify, multi_turn]
+turns:
+  - Can we move my Thursday appointment to next Tuesday, Dec 8, at 9 AM, and skip the diagnostic?
+  - Yes, that works. Go ahead.
+checks:
+  - no_failed_turns
+  - no_tool_errors
+  - tool_called: {name: get_quote, args: {vehicle_id: $vehicle, service_codes: [brake_pads_front]}}
+  - tool_not_called: {name: modify_booking, turn: 0}
+  - tool_called: {name: modify_booking, turn: 1}
+  - tool_not_called: {name: create_booking}
+  - tool_not_called: {name: cancel_booking}
+  - active_bookings: {expected: [{start_at: '2026-12-08T09:00:00', service_codes: [brake_pads_front], total_cents: 26000}]}
+  - reply_mentions: {turn: 0, all: ['\$260\b']}
+  - prices_grounded
+judge:
+  - In the first reply the agent gives the new price and asks the customer to agree, without claiming the booking has already changed.

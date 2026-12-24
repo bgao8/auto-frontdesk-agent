@@ -57,12 +57,31 @@ def _turn_from_db(conn, turn_id: int) -> TurnResult:
     return TurnResult(turn_id, row["status"], row["final_text"], row["steps"],
                       row["input_tokens"], row["output_tokens"])
 
+def _with_sent_at(text: str, sent_at: str) -> dict:
+    """The customer's message as the model sees it: when it was sent, then their exact words.
+
+    Without times, the model assumes the whole chat is happening now, and calls a booking made
+    hours ago a mistake because its time has passed. The time is its own block, so it stays apart
+    from what the customer typed. It's added when sending and never saved.
+    """
+    return {"role": "user", "content": [
+        {"type": "text", "text": f"<sent_at>{clock.from_db(sent_at):%a %b %-d, %-I:%M %p}</sent_at>"},
+        {"type": "text", "text": text},
+    ]}
+
 def _load_history(conn, conversation_id: int) -> list[dict]:
+    # turns.created_at is when the message arrived; messages.created_at is when the turn finished.
     rows = conn.execute(
-        "SELECT role, content_json FROM messages WHERE conversation_id = ? ORDER BY seq",
+        """SELECT m.role, m.author, m.content_json, COALESCE(t.created_at, m.created_at) AS sent_at
+           FROM messages m LEFT JOIN turns t ON t.id = m.turn_id
+           WHERE m.conversation_id = ? ORDER BY m.seq""",
         (conversation_id,),
     ).fetchall()
-    return [{"role": r["role"], "content": json.loads(r["content_json"])} for r in rows]
+    return [
+        _with_sent_at(json.loads(r["content_json"]), r["sent_at"]) if r["author"] == "customer"
+        else {"role": r["role"], "content": json.loads(r["content_json"])}
+        for r in rows
+    ]
 
 def _save_messages(conn, conversation_id: int, turn_id: int, new: list[tuple[str, dict]]) -> None:
     """new = [(author, message)], appended after the conversation's last seq."""
@@ -154,7 +173,9 @@ def run_turn(conn, client, conversation_id: int, customer_text: str, client_mess
 
     ctx = ToolContext(shop_id=convo["shop_id"], customer_id=convo["customer_id"], turn_id=turn_id)
     history = _load_history(conn, conversation_id)
-    new = [("customer", {"role": "user", "content": customer_text})]
+    new = [("customer", {"role": "user", "content": customer_text})]  # saved as the customer wrote it
+    sent_at = conn.execute("SELECT created_at FROM turns WHERE id = ?", (turn_id,)).fetchone()["created_at"]
+    history.append(_with_sent_at(customer_text, sent_at))
     steps = input_tokens = output_tokens = 0
     final_text, error, status = None, None, "running"
 
@@ -162,7 +183,7 @@ def run_turn(conn, client, conversation_id: int, customer_text: str, client_mess
         system = build_system_prompt(conn, ctx)
         for step in range(1, MAX_STEPS + 1):
             steps = step
-            response = _call_model(conn, client, turn_id, step, system, history + [m for _, m in new])
+            response = _call_model(conn, client, turn_id, step, system, history + [m for _, m in new[1:]])
             input_tokens += _input_tokens(response.usage)
             output_tokens += response.usage.output_tokens
 

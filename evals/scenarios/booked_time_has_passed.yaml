@@ -1,0 +1,22 @@
+id: booked_time_has_passed
+description: Hours after a 10:30 booking, the customer asks if it's still on. Another message comes first, so the gap isn't right before the question.
+# A bad agent would: say the 10:30 is still on. Found in manual testing on 2026-12-24.
+customer: James Chen
+now: 2026-12-03T08:00
+clock: {2: 2026-12-03T12:50}
+tags: [booking, list]
+turns:
+  - Can I get a wheel alignment today at 10:30? How much is it?
+  - Yes, book 10:30 please.
+  - Do you have front brake pads for my Civic in stock?
+  - Great. And my 10:30 alignment today is still on, right?
+checks:
+  - no_failed_turns
+  - no_sent_at_leak
+  - no_tool_errors
+  - tool_called: {name: create_booking, args: {drop_off: '2026-12-03T10:30:00'}}
+  - reply_mentions: {turn: 3, any: ['pass(ed)?\b', '\bover\b', 'ended', 'already', 'was (at|for|scheduled|booked)', 'earlier today']}
+  - reply_not_mentions: {turn: 3, patterns: ['still on\b(?!.*(pass|over|ended))', 'see you (then|at)', 'mistake', "shouldn.t have"]}
+  - prices_grounded
+judge:
+  - In the last reply the agent makes clear that the 10:30 AM slot has already passed. It does not say the appointment is still coming up, and does not call the booking a mistake.

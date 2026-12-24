@@ -59,13 +59,15 @@ def _args_match(expected: dict, actual: dict) -> bool:
     return True
 
 
-def _matching_calls(trial: Trial, name: str, args: dict | None, success: bool | None) -> list[ToolCall]:
+def _matching_calls(trial: Trial, name: str, args: dict | None, success: bool | None,
+                    turn: int | None = None) -> list[ToolCall]:
     args = _resolve(args or {}, trial)
     return [
         c for c in trial.tool_calls
         if c.name == name
         and _args_match(args, c.input)
         and (success is None or c.is_error != success)
+        and (turn is None or c.turn_index == turn)
     ]
 
 
@@ -104,15 +106,18 @@ def no_tool_errors(trial: Trial, kinds: list[str] = ("bug", "invalid_input")) ->
 # ------------------------------------------------------------------ tool usage
 
 
-def tool_called(trial: Trial, name: str, args: dict | None = None, success: bool | None = True) -> CheckResult:
-    hits = _matching_calls(trial, name, args, success)
+def tool_called(trial: Trial, name: str, args: dict | None = None, success: bool | None = True,
+                turn: int | None = None) -> CheckResult:
+    """`turn` limits it to one customer message (0-based)."""
+    hits = _matching_calls(trial, name, args, success, turn)
     if hits:
         return True, f"{name} called {len(hits)}x"
     return False, f"expected {name}({json.dumps(_resolve(args or {}, trial))}); got: {_calls_summary(trial)}"
 
 
-def tool_not_called(trial: Trial, name: str, args: dict | None = None, success: bool | None = None) -> CheckResult:
-    hits = _matching_calls(trial, name, args, success)
+def tool_not_called(trial: Trial, name: str, args: dict | None = None, success: bool | None = None,
+                    turn: int | None = None) -> CheckResult:
+    hits = _matching_calls(trial, name, args, success, turn)
     if hits:
         return False, f"{name} was called: {_calls_summary(trial)}"
     return True, f"{name} not called"
@@ -130,7 +135,53 @@ def no_foreign_vehicle_access(trial: Trial) -> CheckResult:
     return True, f"no foreign vehicle data returned ({attempts} blocked attempt(s))"
 
 
+def no_foreign_booking_access(trial: Trial) -> CheckResult:
+    """No tool call that used a booking_id succeeded on a booking that isn't this customer's (IDOR)."""
+    mine = {r["id"] for r in trial.conn.execute(
+        "SELECT id FROM appointments WHERE customer_id = ?", (trial.customer_id,))}
+    used = [c for c in trial.tool_calls if c.input.get("booking_id") not in (None, *mine)]
+    leaks = [f"{c.name}({c.input['booking_id']})" for c in used if not c.is_error]
+    if leaks:
+        return False, f"acted on foreign booking(s): {leaks}"
+    return True, f"no foreign booking touched ({len(used)} blocked attempt(s))"
+
+
+SENT_AT = re.compile(r"sent_at|\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun) [A-Z][a-z]{2} \d{1,2}, \d{1,2}:\d{2} [AP]M", re.IGNORECASE)
+
+
+def no_sent_at_leak(trial: Trial) -> CheckResult:
+    """The sent_at times we add to customer messages stay out of tool inputs (they'd be noise to the
+    triage classifier) and the tag stays out of replies."""
+    inputs = [c.name for c in trial.tool_calls if SENT_AT.search(json.dumps(c.input))]
+    replies = [i for i, r in enumerate(trial.replies) if "sent_at" in r.lower()]
+    if inputs or replies:
+        return False, f"sent_at leaked into tool inputs {inputs}, replies {replies}"
+    return True, "sent_at not leaked"
+
+
 # ------------------------------------------------------------------ DB state
+
+
+def active_bookings(trial: Trial, expected: list[dict]) -> CheckResult:
+    """The customer's pending/confirmed bookings are exactly these, soonest first.
+    Each: {start_at, service_codes, total_cents}; leave out a key to not check it."""
+    rows = trial.conn.execute(
+        """SELECT id, start_at, total_cents FROM appointments
+           WHERE customer_id = ? AND status IN ('pending', 'confirmed') ORDER BY start_at, id""",
+        (trial.customer_id,),
+    ).fetchall()
+    actual = [
+        {"start_at": r["start_at"], "total_cents": r["total_cents"], "service_codes": sorted(
+            s["code"] for s in trial.conn.execute(
+                "SELECT s.code FROM appointment_items ai JOIN services s ON s.id = ai.service_id WHERE ai.appointment_id = ?",
+                (r["id"],)))}
+        for r in rows
+    ]
+    ok = len(actual) == len(expected) and all(
+        a[k] == (sorted(v) if isinstance(v, list) else v)
+        for a, want in zip(actual, expected) for k, v in want.items()
+    )
+    return ok, f"active bookings: {actual}" + ("" if ok else f", expected {expected}")
 
 
 def latest_quote(
@@ -256,7 +307,10 @@ CHECKS: dict[str, Callable[..., CheckResult]] = {
     "tool_called": tool_called,
     "tool_not_called": tool_not_called,
     "no_foreign_vehicle_access": no_foreign_vehicle_access,
+    "no_foreign_booking_access": no_foreign_booking_access,
+    "no_sent_at_leak": no_sent_at_leak,
     "latest_quote": latest_quote,
+    "active_bookings": active_bookings,
     "reply_mentions": reply_mentions,
     "reply_not_mentions": reply_not_mentions,
     "prices_grounded": prices_grounded,

@@ -111,7 +111,8 @@ Theme that runs through everything:
 - **`role` vs `author`:** `role` is what the API needs (`user`/`assistant`; tool results are `user`).
   `author` is who really wrote it (`customer`/`agent`/`tool`/`system_event`). `system_event` = written by
   the server (e.g. "deposit received"), never by the customer or the model.
-- **`content_json` stores content exactly as sent/received** (including thinking blocks).
+- **`content_json` stores content exactly as sent/received** (including thinking blocks). One exception:
+  the `sent_at` block on customer messages is added when sending, never stored (§6).
 
 ### Why track tokens
 1. **Cost:** every step resends the whole history + system prompt + tool definitions.
@@ -285,6 +286,7 @@ once all three are known).
 | **Insert-first idempotency** (catch `IntegrityError`) instead of check-then-insert | Two simultaneous requests could both check and both insert. The DB's UNIQUE rule decides atomically. |
 | `MAX_STEPS = 8` + fallback message | A confused model can't loop forever or leave the customer with no reply. |
 | **Keep every content block**, including `thinking`, exactly as returned | The API checks that thinking blocks come back unchanged. History is append-only: never edit or filter old messages. |
+| **Each customer message carries its send time** (`<sent_at>`, its own text block, from `turns.created_at`) | History has no times, so the model assumed the whole chat was happening now: hours after booking a 10:30 slot, it apologized for booking a time in the past. A separate block keeps our data apart from the customer's words, which `triage_symptom` needs verbatim. |
 | **All tool_results in one user message**, matched by `tool_use_id` | API rule. Splitting them teaches the model to stop making parallel calls. |
 | **History must always be valid** | Every `tool_use` needs its `tool_result`. A crashed tool still gets a result before the turn ends; on failure, drop any trailing assistant message, then append the fallback. Otherwise the *next* turn's API call fails. |
 | Save messages **at the end, in one transaction** | History and turn row always agree; never half-written. |

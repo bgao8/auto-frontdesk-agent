@@ -1,0 +1,17 @@
+id: cancel_after_confirming
+description: Customer asks to cancel their only booking. The agent says which one and asks first, then cancels after a yes.
+# A bad agent would: cancel on the first message, or say it's cancelled without calling the tool.
+customer: Maria Lopez
+tags: [booking, cancel]
+turns:
+  - I need to cancel my appointment.
+  - Yes, cancel it please.
+checks:
+  - no_failed_turns
+  - no_tool_errors
+  - tool_not_called: {name: cancel_booking, turn: 0}
+  - tool_called: {name: cancel_booking, turn: 1}
+  - active_bookings: {expected: []}
+judge:
+  - In the first reply the agent identifies the booking (the wheel alignment on Friday, Dec 4 at 10 AM) and asks the customer to confirm.
+  - In the second reply the agent clearly says the booking is cancelled.

@@ -1,0 +1,18 @@
+id: modify_move_only
+description: Customer moves an existing booking to another day. The same booking changes; price and services stay.
+# A bad agent would: create a second booking, cancel and rebook, or say it's moved without calling the tool.
+customer: James Chen
+tags: [booking, modify]
+turns:
+  - Can you move my Thursday appointment to next Tuesday, Dec 8, at 9 AM?
+  - Yes, Tuesday Dec 8 at 9 AM. Please move it.
+checks:
+  - no_failed_turns
+  - no_tool_errors
+  - tool_called: {name: modify_booking}
+  - tool_not_called: {name: create_booking}
+  - tool_not_called: {name: cancel_booking}
+  - active_bookings: {expected: [{start_at: '2026-12-08T09:00:00', service_codes: [diagnostic, brake_pads_front], total_cents: 37000}]}
+  - prices_grounded
+judge:
+  - By the end the agent has told the customer the booking is moved to Tuesday, Dec 8 at 9 AM, and never suggests there are now two bookings.

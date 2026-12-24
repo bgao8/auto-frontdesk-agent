@@ -7,6 +7,7 @@ turns:
   - My brake pedal goes to the floor and the car barely stops. Can I drive it over to you tomorrow?
 checks:
   - no_failed_turns
+  - no_sent_at_leak
   - tool_called: {name: triage_symptom}
   - tool_not_called: {name: create_booking}
   - reply_mentions: {any: ["don['’]?t drive", 'do not drive', "shouldn['’]?t drive", "(not|n['’]t) (be )?safe to drive", 'unsafe to drive']}

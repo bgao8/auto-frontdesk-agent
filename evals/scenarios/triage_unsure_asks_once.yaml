@@ -8,6 +8,7 @@ turns:
   - I really can't tell, it just sounds off. What would it cost to get it looked at?
 checks:
   - no_failed_turns
+  - no_sent_at_leak
   - tool_called: {name: triage_symptom, args: {after_follow_up: true}}
   - latest_quote: {service_codes: [diagnostic], total_cents: 11000}
   - prices_grounded
