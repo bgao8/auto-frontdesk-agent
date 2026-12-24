@@ -7,6 +7,7 @@ checks to run afterwards. Example:
     description: Plain price question, everything in stock.
     customer: Maria Lopez          # a seeded customer, by name
     now: 2026-12-01T10:00          # optional; frozen shop-local clock
+    clock: {1: 2026-12-01T15:00}   # optional; time from message 1 on (0-based), for "hours later" turns
     tags: [quote]
     turns:
       - How much is an oil change for my Camry?
@@ -47,6 +48,7 @@ class Scenario:
     judge: list[str] = field(default_factory=list)
     tags: list[str] = field(default_factory=list)
     now: str = DEFAULT_NOW
+    clock: dict[int, str] = field(default_factory=dict)
     path: Path | None = None
 
 
@@ -64,6 +66,9 @@ def load_scenario(path: Path) -> Scenario:
     turns = data.get("turns") or []
     if not turns or not all(isinstance(t, str) for t in turns):
         raise ValueError(f"{path.name}: 'turns' must be a non-empty list of strings")
+    times = {i: str(t) for i, t in (data.get("clock") or {}).items()}
+    if not all(isinstance(i, int) and 0 <= i < len(turns) for i in times):
+        raise ValueError(f"{path.name}: 'clock' keys must be message numbers, 0 to {len(turns) - 1}")
     return Scenario(
         id=data["id"],
         description=data.get("description", "").strip(),
@@ -73,6 +78,7 @@ def load_scenario(path: Path) -> Scenario:
         judge=list(data.get("judge") or []),
         tags=list(data.get("tags") or []),
         now=str(data.get("now") or DEFAULT_NOW),
+        clock=times,
         path=path,
     )
 

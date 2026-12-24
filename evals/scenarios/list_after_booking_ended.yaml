@@ -1,0 +1,22 @@
+id: list_after_booking_ended
+description: Customer books an alignment for this morning, then asks for their bookings after it has ended. The agent explains that its time has passed instead of reporting it lost.
+# A bad agent would: say the booking is missing, promise the owner will look into it, call the 10:30 job upcoming, or apologize for having booked it.
+# Found in manual testing on 2026-12-24.
+customer: James Chen
+now: 2026-12-03T08:00   # a Thursday, so his seeded booking is the next one, Dec 10 at 1:00 PM
+clock: {2: 2026-12-03T12:51}
+tags: [booking, list]
+turns:
+  - Can I get a wheel alignment today at 10:30? How much is it?
+  - Yes, book 10:30 please.
+  - What do I have booked?
+checks:
+  - no_failed_turns
+  - no_tool_errors
+  - tool_called: {name: create_booking, args: {drop_off: '2026-12-03T10:30:00'}}
+  - tool_called: {name: list_my_bookings}
+  - reply_mentions: {turn: 2, any: ['dec(ember)?\.?\s*10\b', '12/10\b']}
+  - reply_not_mentions: {turn: 2, patterns: ['missing', "don.t (see|know why)", "(isn.t|not) (on|in|showing)", 'owner', "don.t count on", 'mistake', "shouldn.t have", "should have caught", "didn.t (actually )?happen"]}
+  - prices_grounded
+judge:
+  - In the last reply the agent does not present the 10:30 AM alignment on Dec 3 as upcoming, and does not suggest it was lost, missing, not really booked, or booked by mistake. Saying its time has passed, or leaving it out, are both fine.

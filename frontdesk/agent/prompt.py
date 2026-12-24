@@ -1,4 +1,5 @@
 import textwrap
+from datetime import timedelta
 
 from frontdesk import clock
 
@@ -37,6 +38,30 @@ def _format_vehicles(conn, customer_id: int) -> str:
     return "\n".join(f"- vehicle_id {r['id']}: {r['year']} {r['make']} {r['model']}" for r in rows)
 
 
+LONG_GAP = timedelta(minutes=30)
+
+
+def _gap_line(conn, ctx) -> str | None:
+    """How long ago the previous message was, if it's been a while.
+
+    The history carries no times, so without this the model assumes the whole chat happened at
+    the current time, and decides a booking made hours ago was already in the past when it made it.
+    """
+    previous = conn.execute(
+        """SELECT p.created_at FROM turns t
+           JOIN turns p ON p.conversation_id = t.conversation_id AND p.id < t.id
+           WHERE t.id = ? ORDER BY p.id DESC LIMIT 1""",
+        (ctx.turn_id,),
+    ).fetchone()
+    if previous is None:
+        return None
+    then = clock.from_db(previous["created_at"])
+    if clock.now() - then < LONG_GAP:
+        return None
+    return (f"Previous message: {then:%A %Y-%m-%d %H:%M}. Everything earlier in this chat was said then or "
+            "before, and was correct for that time. Times offered or booked then may have passed since.")
+
+
 def _context_block(conn, ctx) -> str:
     now = clock.now()
     customer = conn.execute(
@@ -46,6 +71,7 @@ def _context_block(conn, ctx) -> str:
     lines = [
         "<context>",
         f"Current time: {now:%A %Y-%m-%d %H:%M} (shop local time)",
+        *([gap] if (gap := _gap_line(conn, ctx)) else []),
         f"Shop hours: {_format_hours(conn, ctx.shop_id)}",
         f"Customer: {customer['name']}",
         "Vehicles on file:",

@@ -63,8 +63,11 @@ def _play(conn, client, scenario: Scenario, conversation_id: int, trial_no: int)
     A failed turn doesn't stop the script: a real customer would just send the
     next message, and whether the agent recovers is worth seeing.
     """
+    now = None  # None = the scenario's starting time
     for i, text in enumerate(scenario.turns):
-        run_turn(conn, client, conversation_id, text, client_message_id=f"{scenario.id}-t{trial_no}-m{i}")
+        now = scenario.clock.get(i, now)
+        with clock.moved_to(now):
+            run_turn(conn, client, conversation_id, text, client_message_id=f"{scenario.id}-t{trial_no}-m{i}")
 
 
 # ------------------------------------------------------------ 3. collect the evidence

@@ -126,6 +126,23 @@ def test_foreign_vehicle_attempt_is_blocked_but_reported(tmp_path):
     assert passed("tool_not_called", "check_parts") is True
 
 
+def test_scenario_clock_moves_between_messages(tmp_path):
+    """The booking ends at 11:30; the third message arrives at 12:51."""
+    s = SCENARIOS["list_after_booking_ended"]
+    script = [
+        tool_use("get_quote", vehicle_id=2, service_codes=["wheel_alignment"]), reply("$120 at 10:30?"),
+        tool_use("create_booking", quote_id=1, drop_off="2026-12-03T10:30:00"), reply("Booked."),
+        tool_use("list_my_bookings"), reply("Dec 10 at 1:00 PM. Today's 10:30 slot has passed."),
+    ]
+    with clock.frozen(s.now):
+        result = run_trial(s, FakeClient(*script), 1, use_judge=False, transcript_dir=tmp_path)
+        assert clock.to_db(clock.now()) == "2026-12-03T08:00:00"  # put back afterwards
+    assert result.status == "pass", result.checks
+    saved = json.loads((tmp_path / f"{s.id}__t1.json").read_text())
+    listed = json.loads(saved["conversation"][2]["tool_calls"][0]["output"])
+    assert [b["drop_off"] for b in listed["ended_today"]] == ["2026-12-03T10:30:00"]
+
+
 # ---------------------------------------------------------------- prices_grounded
 
 

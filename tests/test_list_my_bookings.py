@@ -82,6 +82,27 @@ def test_job_in_progress_is_listed_and_a_past_one_is_not(conn, now, shown):
         assert len(listed(conn, customer(conn, "Maria Lopez"))) == int(shown)
 
 
+def test_ended_today_is_reported_separately(conn):
+    # The bug this covers: a booking that ended mid-conversation vanished, and the agent called it lost.
+    maria = customer(conn, "Maria Lopez")
+    assert list_my_bookings(conn, maria, {})["ended_today"] == []
+    with clock.frozen("2026-12-04T12:51"):
+        r = list_my_bookings(conn, maria, {})
+    assert r["bookings"] == []
+    assert [b["drop_off"] for b in r["ended_today"]] == ["2026-12-04T10:00:00"]
+    assert r["ended_today"][0]["booked_at"] == "10:00 AM on Tuesday, Dec 1"
+    assert "12:51 PM" in r["note"]
+
+
+def test_ended_today_leaves_out_older_and_cancelled_bookings(conn):
+    maria = customer(conn, "Maria Lopez")
+    with clock.frozen("2026-12-05T09:00"):
+        assert list_my_bookings(conn, maria, {})["ended_today"] == []
+    conn.execute("UPDATE appointments SET status = 'cancelled' WHERE customer_id = ?", (maria.customer_id,))
+    with clock.frozen("2026-12-04T12:51"):
+        assert list_my_bookings(conn, maria, {})["ended_today"] == []
+
+
 def test_listed_id_can_be_cancelled(conn):
     maria = customer(conn, "Maria Lopez")
     cancel_booking(conn, maria, {"booking_id": listed(conn, maria)[0]["booking_id"]})
